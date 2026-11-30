@@ -337,7 +337,8 @@ mod tests {
     }
 
     #[test]
-    fn export_viewport_scales_with_the_request() {        use crate::style::{EdgeStyle, NodeStyle};
+    fn export_viewport_scales_with_the_request() {
+        use crate::style::{EdgeStyle, NodeStyle};
 
         let mut positions = Positions::new();
         positions.insert(NodeIndex::new(0), Point2::new(0.0, 0.0));
@@ -421,8 +422,7 @@ mod tests {
             scale: 1.0,
             viewport: Vec2::new(100.0, 100.0),
         };
-        let (bare, _, _) =
-            export_pixels(ExportScope::Viewport, request, &plain).expect("exports");
+        let (bare, _, _) = export_pixels(ExportScope::Viewport, request, &plain).expect("exports");
         let mut texts = HashMap::new();
         texts.insert(NodeIndex::new(0), "hello".to_string());
         let labeled = ExportSnapshot {

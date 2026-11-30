@@ -178,7 +178,10 @@ impl GraphDocument {
         let mut positions = Positions::new();
         for entry in &self.nodes {
             if let (Some(position), Some(node)) = (entry.position, resolve(entry.id)) {
-                positions.insert(node, compograph_types::Point2::new(position[0], position[1]));
+                positions.insert(
+                    node,
+                    compograph_types::Point2::new(position[0], position[1]),
+                );
             }
         }
         positions

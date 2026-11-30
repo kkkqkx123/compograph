@@ -51,7 +51,11 @@ impl SequenceRecorder {
 
 fn setup(
     cx: &mut TestAppContext,
-) -> (Entity<GraphStore>, Entity<GraphHub>, Entity<SequenceRecorder>) {
+) -> (
+    Entity<GraphStore>,
+    Entity<GraphHub>,
+    Entity<SequenceRecorder>,
+) {
     let (store, hub) = cx.update(|cx: &mut App| {
         let store = cx.new(|_| GraphStore::new());
         let hub = cx.new(|_| GraphHub);
@@ -129,7 +133,11 @@ fn node_removal_reports_edges_first_and_clears_tables(cx: &mut TestAppContext) {
         store.update(cx, |graph, _cx| {
             assert_eq!(graph.node_count(), 1);
             assert_eq!(graph.edge_count(), 1);
-            assert!(graph.edge_attrs(compograph_graph::EdgeIndex::new(0)).is_empty());
+            assert!(
+                graph
+                    .edge_attrs(compograph_graph::EdgeIndex::new(0))
+                    .is_empty()
+            );
         });
     });
 }
@@ -247,11 +255,18 @@ fn sync_updates_in_place_and_replaces_on_reshape(cx: &mut TestAppContext) {
             let mut document = GraphDocument::collect_from_store(graph, &Positions::new());
             document.nodes[0].label = "alpha".to_string();
             document.nodes[0].position = Some([7.0, 8.0]);
-            let report = sync_document(graph, &document, &mut positions).expect("in-place sync works");
+            let report =
+                sync_document(graph, &document, &mut positions).expect("in-place sync works");
             assert!(!report.replaced);
             assert_eq!(report.updated, 2);
             assert_eq!(report.added, 0);
-            assert_eq!(graph.node_data(compograph_graph::NodeIndex::new(0)).unwrap().label, "alpha");
+            assert_eq!(
+                graph
+                    .node_data(compograph_graph::NodeIndex::new(0))
+                    .unwrap()
+                    .label,
+                "alpha"
+            );
         });
     });
     cx.update(|cx| {

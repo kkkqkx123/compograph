@@ -38,7 +38,10 @@ pub fn export_dot_document(document: &GraphDocument) -> String {
         encoded.push_str("];");
     }
     for entry in &document.edges {
-        encoded.push_str(&format!(" {} -> {} [weight={}", entry.source, entry.target, entry.weight));
+        encoded.push_str(&format!(
+            " {} -> {} [weight={}",
+            entry.source, entry.target, entry.weight
+        ));
         if !entry.classes.is_empty() {
             encoded.push_str(&format!(", class={}", quote_dot(&entry.classes.join(" "))));
         }

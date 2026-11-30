@@ -40,11 +40,7 @@ impl GraphStore {
     }
 
     /// Adds one class to `node`; false for illegal names or missing nodes.
-    pub fn add_node_class(
-        &mut self,
-        node: NodeIndex,
-        class: impl Into<String>,
-    ) -> bool {
+    pub fn add_node_class(&mut self, node: NodeIndex, class: impl Into<String>) -> bool {
         let class = class.into();
         if !valid_class_name(&class) || self.graph.node_weight(node).is_none() {
             return false;
@@ -63,11 +59,7 @@ impl GraphStore {
     }
 
     /// Removes one class from `node`; false when absent.
-    pub fn remove_node_class(
-        &mut self,
-        node: NodeIndex,
-        class: &str,
-    ) -> bool {
+    pub fn remove_node_class(&mut self, node: NodeIndex, class: &str) -> bool {
         let present = self
             .node_class_table
             .get(&node)
@@ -138,11 +130,7 @@ impl GraphStore {
     }
 
     /// Adds one class to `edge`; false for illegal names or missing edges.
-    pub fn add_edge_class(
-        &mut self,
-        edge: EdgeIndex,
-        class: impl Into<String>,
-    ) -> bool {
+    pub fn add_edge_class(&mut self, edge: EdgeIndex, class: impl Into<String>) -> bool {
         let class = class.into();
         if !valid_class_name(&class) || self.graph.edge_weight(edge).is_none() {
             return false;
@@ -161,11 +149,7 @@ impl GraphStore {
     }
 
     /// Removes one class from `edge`; false when absent.
-    pub fn remove_edge_class(
-        &mut self,
-        edge: EdgeIndex,
-        class: &str,
-    ) -> bool {
+    pub fn remove_edge_class(&mut self, edge: EdgeIndex, class: &str) -> bool {
         let present = self
             .edge_class_table
             .get(&edge)

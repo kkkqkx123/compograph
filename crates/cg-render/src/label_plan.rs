@@ -143,9 +143,7 @@ pub fn paint_labels_for(
     label_of: impl Fn(NodeIndex) -> Option<String>,
     size_of: impl Fn(NodeIndex) -> f32,
 ) -> Vec<PaintedLabel> {
-    paint_labels_for_with_style(nodes, level, label_of, size_of, |_| {
-        LabelStyle::default()
-    })
+    paint_labels_for_with_style(nodes, level, label_of, size_of, |_| LabelStyle::default())
 }
 
 /// Builds the label plan carrying per-node label styles.
@@ -173,7 +171,10 @@ pub fn paint_labels_for_with_style(
         } else {
             DEFAULT_LABEL_SIZE
         };
-        let center = Point2::new(node.origin.x + node.side / 2.0, node.origin.y + node.side / 2.0);
+        let center = Point2::new(
+            node.origin.x + node.side / 2.0,
+            node.origin.y + node.side / 2.0,
+        );
         let style = style_of(node.id);
         let origin = node_label_origin(center, node.side, &style);
         labels.push(PaintedLabel {

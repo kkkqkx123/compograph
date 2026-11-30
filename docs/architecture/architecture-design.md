@@ -112,6 +112,29 @@ cg-graph 依赖 gpui 仅因 `EventEmitter` 标记 trait 必须在类型定义侧
 
 ---
 
+### 2.2 宿主适配约束（Host-Portable Core）
+
+> 依据：[通用内核 + 宿主适配层架构设计](../plan/compograph-host-portable-core-design.md)（2026-11-30 定稿，M1–M4 已实施）。
+
+内核五个 crate（`compograph-types` / `compograph-geometry` / `compograph-graph` /
+`compograph-layout` / `compograph-render`，以及 `compograph-interact`）是**框架无关内核**，
+遵守以下硬性约束：
+
+- **内核 crate 的 `Cargo.toml` 禁止出现任何 UI 框架依赖**（`gpui*`、`cpui` 等）。宿主差异只允许存在于
+  `crates/host-gpui`（gpui 适配器：`GraphHub` 订阅、`LayoutDriver`、canvas paint、`theme::from_kit`
+  主题映射）与**应用层**。
+- **反应式布线不进内核**：`GraphStore` 变更方法不携带宿主上下文，事件在 store 内部 `EventLog`
+  累积，由消费方 `drain_events` 后转发（gpui 适配器转 `emit`，即时模式宿主每帧 drain）。
+- **绘制计划到图元两级管线**：内核 `emit_paint` 把 `ResolvedPlans` 翻译为框架无关的
+  `PaintCommand` 缓冲，各宿主适配器负责把指令落到自己的绘制原语。
+- **主题 token 单一来源**：`GraphTokens`（cg-render `appearance.rs`）是唯一的语义颜色 token
+  类型，带 `light()`/`dark()`；宿主映射（如 host-gpui 的 `theme::from_kit`）从应用主题生成
+  token，内核不依赖任何宿主主题类型。
+- **CI 校验**：`scripts/check-kernel-purity.sh` 用 `cargo tree -e normal` 校验内核依赖树无
+  `gpui`/`cpui`，任何内核改动必须保持其通过。
+
+---
+
 ## 3. 核心数据模型（L1）
 
 ### 3.1 图容器：`StableGraph`（理由）

@@ -7,14 +7,16 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use compograph_graph::{
     ChangeFilter, ClusterMetric, GraphChangeEvent, GraphStore, Linkage, NodeIndex,
 };
-use compograph_host_gpui::{GraphHub, LayoutDriver, subscribe_graph, subscribe_repaint, update_graph};
+use compograph_host_gpui::{
+    GraphHub, LayoutDriver, subscribe_graph, subscribe_repaint, update_graph,
+};
 use compograph_interact::{BoxSelectState, DragState, InteractLocks, SelectMode, SelectionState};
 use compograph_layout::LayoutRegistry;
 use compograph_render::{

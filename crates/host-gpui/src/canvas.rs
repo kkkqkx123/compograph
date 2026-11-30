@@ -15,7 +15,8 @@ use gpui::{
     TextRun, Window, canvas, fill, linear_color_stop, linear_gradient, rgb,
 };
 
-use compograph_render::commands::{GraphTokens, PaintCommand, PaintFill, ResolvedPlans, emit_paint};
+use compograph_render::GraphTokens;
+use compograph_render::commands::{PaintCommand, PaintFill, ResolvedPlans, emit_paint};
 use compograph_render::text::{PaintedEdgeLabel, PaintedLabel};
 use compograph_render::view::plans::{
     PaintedArrow, PaintedContainer, PaintedEdge, PaintedNode, PaintedRubberBand,
@@ -98,7 +99,19 @@ fn paint_command(command: &PaintCommand, window: &mut Window, cx: &mut App) {
             width,
             color,
             opacity,
-        } => paint_curve(start, bends, *ctrl_a, *ctrl_b, end, *width, *color, *opacity, window),
+        } => paint_curve(
+            CurveGeometry {
+                start: *start,
+                bends,
+                ctrl_a: *ctrl_a,
+                ctrl_b: *ctrl_b,
+                end: *end,
+            },
+            *width,
+            *color,
+            *opacity,
+            window,
+        ),
         PaintCommand::Triangles { polygons, color } => {
             let mut heads = gpui::PathBuilder::fill();
             for corners in polygons {
@@ -163,29 +176,36 @@ fn paint_stroke(
     }
 }
 
-/// Strokes one waypointed bezier or straight segment.
-fn paint_curve(
-    start: &Point2,
-    bends: &[Point2],
+/// Geometry fields of a [`PaintCommand::Curve`], grouped to keep the paint
+/// helper's argument count small.
+struct CurveGeometry<'a> {
+    start: Point2,
+    bends: &'a [Point2],
     ctrl_a: Option<Point2>,
     ctrl_b: Option<Point2>,
-    end: &Point2,
-    width: f32,
-    color: u32,
-    opacity: f32,
-    window: &mut Window,
-) {
+    end: Point2,
+}
+
+/// Strokes one waypointed bezier or straight segment.
+fn paint_curve(geometry: CurveGeometry, width: f32, color: u32, opacity: f32, window: &mut Window) {
+    let CurveGeometry {
+        start,
+        bends,
+        ctrl_a,
+        ctrl_b,
+        end,
+    } = geometry;
     let mut strokes = gpui::PathBuilder::stroke(gpui::px(width.max(0.5)));
-    strokes.move_to(to_pixels(*start));
+    strokes.move_to(to_pixels(start));
     for bend in bends {
         strokes.line_to(to_pixels(*bend));
     }
     if let (Some(a), Some(b)) = (ctrl_a, ctrl_b) {
-        strokes.cubic_bezier_to(to_pixels(*end), to_pixels(a), to_pixels(b));
+        strokes.cubic_bezier_to(to_pixels(end), to_pixels(a), to_pixels(b));
     } else if let Some(ctrl) = ctrl_a {
-        strokes.curve_to(to_pixels(*end), to_pixels(ctrl));
+        strokes.curve_to(to_pixels(end), to_pixels(ctrl));
     } else {
-        strokes.line_to(to_pixels(*end));
+        strokes.line_to(to_pixels(end));
     }
     if let Ok(path) = strokes.build() {
         window.paint_path(path, with_opacity(color, opacity));
@@ -270,7 +290,9 @@ fn paint_label_background(
     window: &mut Window,
     _cx: &mut App,
 ) {
-    use compograph_render::text::{LABEL_BACKGROUND_FILL, LABEL_BACKGROUND_PAD, line_height, split_label_lines};
+    use compograph_render::text::{
+        LABEL_BACKGROUND_FILL, LABEL_BACKGROUND_PAD, line_height, split_label_lines,
+    };
     let size_px = gpui::px(size.max(1.0));
     let step = line_height(size);
     let lines = split_label_lines(text);

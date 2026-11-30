@@ -28,9 +28,8 @@ pub fn kosaraju_components(graph: &Graph) -> Vec<Vec<NodeIndex>> {
     for group in groups.iter_mut() {
         group.sort_unstable_by_key(|node| node.index());
     }
-    groups.sort_unstable_by_key(|group| {
-        group.first().map(|node| node.index()).unwrap_or(usize::MAX)
-    });
+    groups
+        .sort_unstable_by_key(|group| group.first().map(|node| node.index()).unwrap_or(usize::MAX));
     groups
 }
 

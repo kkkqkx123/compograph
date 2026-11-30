@@ -30,7 +30,7 @@ pub struct SyncReport {
 /// or edge sets differ, the store clears and rebuilds instead. Both paths
 /// broadcast exactly once through the store batching.
 pub fn sync_document(
-    store: &mut GraphStore,
+    store: &mut GraphStore,
     document: &GraphDocument,
     positions: &mut Positions,
 ) -> Result<SyncReport, IoError> {
@@ -64,7 +64,7 @@ fn edge_sets_match(store: &GraphStore, document: &GraphDocument) -> bool {
 }
 
 fn update_in_place(
-    store: &mut GraphStore,
+    store: &mut GraphStore,
     document: &GraphDocument,
     positions: &mut Positions,
 ) -> SyncReport {
@@ -117,7 +117,7 @@ fn update_in_place(
 }
 
 fn replace_all(
-    store: &mut GraphStore,
+    store: &mut GraphStore,
     document: &GraphDocument,
     positions: &mut Positions,
 ) -> SyncReport {
@@ -163,10 +163,11 @@ fn replace_all(
     }
     let mut fresh = Positions::new();
     for entry in &order {
-        if let (Some(position), Some(node)) =
-            (entry.position, id_map.get(&entry.id).copied())
-        {
-            fresh.insert(node, compograph_types::Point2::new(position[0], position[1]));
+        if let (Some(position), Some(node)) = (entry.position, id_map.get(&entry.id).copied()) {
+            fresh.insert(
+                node,
+                compograph_types::Point2::new(position[0], position[1]),
+            );
         }
     }
     *positions = fresh;
@@ -179,11 +180,7 @@ fn replace_all(
     }
 }
 
-fn sync_node_tables(
-    store: &mut GraphStore,
-    node: NodeIndex,
-    entry: &crate::io::NodeEntry,
-) {
+fn sync_node_tables(store: &mut GraphStore, node: NodeIndex, entry: &crate::io::NodeEntry) {
     let stale: Vec<String> = store
         .node_attrs(node)
         .keys()
@@ -214,7 +211,7 @@ fn sync_node_tables(
 }
 
 fn sync_edge_tables(
-    store: &mut GraphStore,
+    store: &mut GraphStore,
     edge: petgraph::stable_graph::EdgeIndex,
     entry: &crate::io::EdgeEntry,
 ) {

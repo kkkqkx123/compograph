@@ -176,7 +176,10 @@ impl<'a> SelectorParser<'a> {
             if self.consume(b',') {
                 self.skip_spaces();
                 if self.exhausted() {
-                    return Err(ParseError::at(self.position, "trailing comma needs a group"));
+                    return Err(ParseError::at(
+                        self.position,
+                        "trailing comma needs a group",
+                    ));
                 }
                 continue;
             }
@@ -247,8 +250,7 @@ impl<'a> SelectorParser<'a> {
             ("edge", SelectorTarget::Edge),
         ] {
             if self.text[self.position..].starts_with(word)
-                && self
-                    .text[self.position + word.len()..]
+                && self.text[self.position + word.len()..]
                     .chars()
                     .next()
                     .is_none_or(|next| !is_name_char(next))
@@ -262,13 +264,15 @@ impl<'a> SelectorParser<'a> {
 
     fn parse_name(&mut self, what: &str) -> Result<String, ParseError> {
         let start = self.position;
-        while self
-            .text[self.position..]
+        while self.text[self.position..]
             .chars()
             .next()
             .is_some_and(is_name_char)
         {
-            self.position += self.text[self.position..].chars().next().map_or(0, |c| c.len_utf8());
+            self.position += self.text[self.position..]
+                .chars()
+                .next()
+                .map_or(0, |c| c.len_utf8());
         }
         if start == self.position {
             return Err(ParseError::at(start, format!("expected a {what}")));
@@ -354,11 +358,10 @@ impl<'a> SelectorParser<'a> {
             }
             Some(_) => {
                 let token_start = self.position;
-                while self.peek().is_some_and(|byte| {
-                    byte != b']'
-                        && byte != b','
-                        && !byte.is_ascii_whitespace()
-                }) {
+                while self
+                    .peek()
+                    .is_some_and(|byte| byte != b']' && byte != b',' && !byte.is_ascii_whitespace())
+                {
                     self.position += 1;
                 }
                 let token = &self.text[token_start..self.position];
@@ -466,12 +469,7 @@ impl SelectorQuery {
     }
 
     /// True when the directed edge matches any group of the query.
-    pub fn matches_edge(
-        &self,
-        store: &GraphStore,
-        source: NodeIndex,
-        target: NodeIndex,
-    ) -> bool {
+    pub fn matches_edge(&self, store: &GraphStore, source: NodeIndex, target: NodeIndex) -> bool {
         self.groups
             .iter()
             .any(|group| group.matches_edge(store, source, target))
@@ -539,11 +537,7 @@ enum LookupValue {
     Label(String),
 }
 
-fn node_attr_lookup(
-    store: &GraphStore,
-    node: NodeIndex,
-    condition: &AttrCondition,
-) -> LookupValue {
+fn node_attr_lookup(store: &GraphStore, node: NodeIndex, condition: &AttrCondition) -> LookupValue {
     if condition.key == "id" || condition.key == "label" {
         return match store.node_data(node) {
             Some(data) => LookupValue::Label(data.label.clone()),
@@ -676,10 +670,9 @@ fn edge_state_matches(
             store.edge_endpoints(found).is_some()
                 && (!store.is_visible(source) || !store.is_visible(target))
         }
-        StateFilter::Orphan
-        | StateFilter::Child
-        | StateFilter::Parent
-        | StateFilter::Collapsed => false,
+        StateFilter::Orphan | StateFilter::Child | StateFilter::Parent | StateFilter::Collapsed => {
+            false
+        }
     }
 }
 
@@ -694,9 +687,15 @@ mod tests {
 
     fn labeled_store() -> (GraphStore, NodeIndex, NodeIndex, NodeIndex) {
         let mut graph: StableGraph<NodeData, EdgeData, Directed> = StableGraph::default();
-        let main = graph.add_node(NodeData { label: "main".into() });
-        let hub = graph.add_node(NodeData { label: "hub".into() });
-        let leaf = graph.add_node(NodeData { label: "leaf".into() });
+        let main = graph.add_node(NodeData {
+            label: "main".into(),
+        });
+        let hub = graph.add_node(NodeData {
+            label: "hub".into(),
+        });
+        let leaf = graph.add_node(NodeData {
+            label: "leaf".into(),
+        });
         graph.add_edge(main, hub, EdgeData { weight: 2.0 });
         graph.add_edge(hub, leaf, EdgeData { weight: 7.5 });
         graph.add_edge(leaf, leaf, EdgeData { weight: 1.0 });
@@ -814,7 +813,8 @@ mod tests {
     }
 
     #[test]
-    fn edge_identity_and_target_kinds_stay_exclusive() {        let (store, main, hub, leaf) = labeled_store();
+    fn edge_identity_and_target_kinds_stay_exclusive() {
+        let (store, main, hub, leaf) = labeled_store();
         let nodes = parse_selector("node").expect("node type");
         assert_eq!(nodes.select_nodes(&store).len(), 3);
         assert!(nodes.select_edges(&store).is_empty());

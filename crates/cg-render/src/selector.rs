@@ -6,7 +6,9 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use compograph_graph::{DataValue, GraphStore, NodeIndex, ParseError, SelectorQuery, parse_selector};
+use compograph_graph::{
+    DataValue, GraphStore, NodeIndex, ParseError, SelectorQuery, parse_selector,
+};
 
 /// Which element kinds a selector may match.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -369,9 +371,6 @@ mod tests {
         );
         let store = GraphStore::new();
         let base = NodeStyle::default();
-        assert_eq!(
-            sheet.resolve_node(&store, &base, NodeIndex::new(0)),
-            base
-        );
+        assert_eq!(sheet.resolve_node(&store, &base, NodeIndex::new(0)), base);
     }
 }

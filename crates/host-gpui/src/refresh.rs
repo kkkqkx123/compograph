@@ -19,7 +19,11 @@ use crate::subscribe_graph;
 /// next frame re-runs painting against the updated structure. Call this from
 /// inside the view that paints the graph, so the notification lands on that
 /// view rather than on an intermediate entity.
-pub fn subscribe_repaint<T>(cx: &mut Context<T>, hub: &Entity<GraphHub>, _store: &Entity<GraphStore>) -> Subscription
+pub fn subscribe_repaint<T>(
+    cx: &mut Context<T>,
+    hub: &Entity<GraphHub>,
+    _store: &Entity<GraphStore>,
+) -> Subscription
 where
     T: 'static,
 {

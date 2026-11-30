@@ -116,15 +116,10 @@ pub fn kmedoids_clusters(
         let mut changed = false;
         for (ordinal, (_, x, y)) in points.iter().enumerate() {
             let mut best = 0usize;
-            let mut best_distance = squared_distance(
-                *x,
-                *y,
-                points[medoids[0]].1,
-                points[medoids[0]].2,
-            );
+            let mut best_distance =
+                squared_distance(*x, *y, points[medoids[0]].1, points[medoids[0]].2);
             for (slot, medoid) in medoids.iter().enumerate().skip(1) {
-                let distance =
-                    squared_distance(*x, *y, points[*medoid].1, points[*medoid].2);
+                let distance = squared_distance(*x, *y, points[*medoid].1, points[*medoid].2);
                 if distance < best_distance {
                     best_distance = distance;
                     best = slot;
@@ -446,7 +441,11 @@ mod tests {
         covers_each_node_once(&graph, &groups);
         let repeat = kmedoids_clusters(&graph, &positions, 2, 20).expect("valid input");
         assert_eq!(groups, repeat);
-        assert!(kmedoids_clusters(&StableGraph::default(), &HashMap::new(), 2, 10).expect("empty").is_empty());
+        assert!(
+            kmedoids_clusters(&StableGraph::default(), &HashMap::new(), 2, 10)
+                .expect("empty")
+                .is_empty()
+        );
     }
 
     #[test]

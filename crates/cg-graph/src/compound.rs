@@ -270,7 +270,7 @@ impl GraphStore {
 
     /// Attaches `child` under `parent`, replacing any previous parent.
     pub fn set_parent(
-        &mut self,
+        &mut self,
         child: NodeIndex,
         parent: Option<NodeIndex>,
     ) -> Result<(), CompoundError> {
@@ -320,11 +320,7 @@ impl GraphStore {
     }
 
     /// Folds or unfolds `node`; only containers may collapse.
-    pub fn set_collapsed(
-        &mut self,
-        node: NodeIndex,
-        collapsed: bool,
-    ) -> bool {
+    pub fn set_collapsed(&mut self, node: NodeIndex, collapsed: bool) -> bool {
         if self.graph.node_weight(node).is_none() || !self.is_container(node) {
             return false;
         }

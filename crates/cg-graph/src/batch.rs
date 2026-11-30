@@ -26,7 +26,8 @@ pub(crate) struct StoreSnapshot {
     node_class_table: HashMap<petgraph::stable_graph::NodeIndex, BTreeSet<String>>,
     edge_class_table: HashMap<petgraph::stable_graph::EdgeIndex, BTreeSet<String>>,
     parents: HashMap<petgraph::stable_graph::NodeIndex, petgraph::stable_graph::NodeIndex>,
-    children: HashMap<petgraph::stable_graph::NodeIndex, BTreeSet<petgraph::stable_graph::NodeIndex>>,
+    children:
+        HashMap<petgraph::stable_graph::NodeIndex, BTreeSet<petgraph::stable_graph::NodeIndex>>,
     collapsed: HashSet<petgraph::stable_graph::NodeIndex>,
 }
 

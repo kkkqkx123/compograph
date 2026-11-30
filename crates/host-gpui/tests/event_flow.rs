@@ -337,5 +337,7 @@ fn layout_driver(
     store: &Entity<GraphStore>,
     hub: &Entity<GraphHub>,
 ) -> Entity<LayoutDriver> {
-    cx.update(|cx: &mut App| cx.new(|cx| LayoutDriver::new(cx, store, hub, Box::new(RandomLayout::new(50.0)))))
+    cx.update(|cx: &mut App| {
+        cx.new(|cx| LayoutDriver::new(cx, store, hub, Box::new(RandomLayout::new(50.0))))
+    })
 }

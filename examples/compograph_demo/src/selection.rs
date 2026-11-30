@@ -124,7 +124,12 @@ impl GraphWindow {
     /// The viewport rectangle is converted to model space once, then node and
     /// edge membership come from the shared model-space selection helpers, so
     /// box selection agrees with pointer hit testing.
-    pub(crate) fn finish_rubber(&mut self, viewport_rect: Rect, additive: bool, cx: &mut Context<Self>) {
+    pub(crate) fn finish_rubber(
+        &mut self,
+        viewport_rect: Rect,
+        additive: bool,
+        cx: &mut Context<Self>,
+    ) {
         if viewport_rect.size.x < TAP_THRESHOLD && viewport_rect.size.y < TAP_THRESHOLD {
             return;
         }
@@ -182,7 +187,10 @@ impl GraphWindow {
                 );
                 let screen = camera.world_to_viewport(viewport, *center);
                 let side = (compograph_render::NODE_SIDE * style.scale).max(4.0);
-                let origin = Point2::new(screen.x, screen.y + side / 2.0 + compograph_render::LABEL_GAP);
+                let origin = Point2::new(
+                    screen.x,
+                    screen.y + side / 2.0 + compograph_render::LABEL_GAP,
+                );
                 let envelope = label_envelope(
                     origin,
                     &label,
@@ -229,8 +237,13 @@ impl GraphWindow {
                     (start.x + end.x) / 2.0,
                     (start.y + end.y) / 2.0 + compograph_render::EDGE_LABEL_GAP,
                 );
-                let envelope =
-                    label_envelope(anchor, &text, size, 0.0, compograph_render::LabelBackground::None);
+                let envelope = label_envelope(
+                    anchor,
+                    &text,
+                    size,
+                    0.0,
+                    compograph_render::LabelBackground::None,
+                );
                 if envelope.intersects(viewport_rect) && !edges.contains(&(source, target)) {
                     edges.push((source, target));
                 }

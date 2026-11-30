@@ -47,11 +47,7 @@ pub fn blend_label_style(from: &LabelStyle, to: &LabelStyle, t: f32, easing: Eas
     let done = ratio >= 1.0;
     LabelStyle {
         align: if done { to.align } else { from.align },
-        background: if done {
-            to.background
-        } else {
-            from.background
-        },
+        background: if done { to.background } else { from.background },
         background_color: lerp_rgb(from.background_color, to.background_color, ratio),
         corner_radius: tween_scalar(from.corner_radius, to.corner_radius, t, easing),
         padding: tween_scalar(from.padding, to.padding, t, easing),

@@ -181,7 +181,10 @@ mod tests {
         let node = NodeIndex::new(1);
         bypass.set_node(node, NodeStylePatch::selected());
         let highlighted = bypass.resolve_node(&sheet, &mapper, node, None, 0);
-        assert_eq!(highlighted.fill, NodeFill::solid(crate::fill::SELECTED_NODE_FILL));
+        assert_eq!(
+            highlighted.fill,
+            NodeFill::solid(crate::fill::SELECTED_NODE_FILL)
+        );
         bypass.clear_node(node);
         let restored = bypass.resolve_node(&sheet, &mapper, node, None, 0);
         assert_eq!(restored.fill, NodeFill::solid(0x123456));

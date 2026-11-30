@@ -24,9 +24,7 @@ fn grid_engine() -> Box<dyn LayoutEngine> {
     }))
 }
 
-fn setup(
-    cx: &mut TestAppContext,
-) -> (Entity<GraphStore>, Entity<GraphHub>, Entity<LayoutDriver>) {
+fn setup(cx: &mut TestAppContext) -> (Entity<GraphStore>, Entity<GraphHub>, Entity<LayoutDriver>) {
     let (store, hub) = cx.update(|cx: &mut App| {
         let store = cx.new(|_| GraphStore::new());
         let hub = cx.new(|_| GraphHub);
@@ -193,8 +191,5 @@ fn shared_sort_inputs_reach_the_engine(cx: &mut TestAppContext) {
         });
     });
     let sorted = cx.update(|cx| layout.read(cx).positions().clone());
-    assert_ne!(
-        sorted.get(&NodeIndex::new(1)),
-        base.get(&NodeIndex::new(1))
-    );
+    assert_ne!(sorted.get(&NodeIndex::new(1)), base.get(&NodeIndex::new(1)));
 }

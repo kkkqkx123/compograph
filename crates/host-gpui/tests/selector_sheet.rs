@@ -28,7 +28,13 @@ fn setup(cx: &mut TestAppContext) -> (Entity<GraphStore>, Entity<GraphHub>) {
 #[gpui::test]
 fn same_query_filters_and_styles_the_same_nodes(cx: &mut TestAppContext) {
     let (store, _hub) = setup(cx);
-    for text in ["node.hub", ".hub", "[score >= 5]", "#hub", "node.hub, #leaf"] {
+    for text in [
+        "node.hub",
+        ".hub",
+        "[score >= 5]",
+        "#hub",
+        "node.hub, #leaf",
+    ] {
         let filtered: Vec<NodeIndex> = cx.update(|cx| {
             let graph = store.read(cx);
             parse_selector(text)

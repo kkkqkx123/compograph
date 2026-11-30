@@ -73,7 +73,7 @@ impl GraphStore {
 
     /// Stores one node attribute; rejects blank keys and missing nodes.
     pub fn set_node_attr(
-        &mut self,
+        &mut self,
         node: NodeIndex,
         key: impl Into<String>,
         value: DataValue,
@@ -92,11 +92,7 @@ impl GraphStore {
     }
 
     /// Removes one node attribute; false when absent.
-    pub fn remove_node_attr(
-        &mut self,
-        node: NodeIndex,
-        key: &str,
-    ) -> bool {
+    pub fn remove_node_attr(&mut self, node: NodeIndex, key: &str) -> bool {
         let present = self
             .node_attr_table
             .get(&node)
@@ -134,7 +130,7 @@ impl GraphStore {
 
     /// Stores one edge attribute; rejects blank keys and missing edges.
     pub fn set_edge_attr(
-        &mut self,
+        &mut self,
         edge: EdgeIndex,
         key: impl Into<String>,
         value: DataValue,
@@ -153,11 +149,7 @@ impl GraphStore {
     }
 
     /// Removes one edge attribute; false when absent.
-    pub fn remove_edge_attr(
-        &mut self,
-        edge: EdgeIndex,
-        key: &str,
-    ) -> bool {
+    pub fn remove_edge_attr(&mut self, edge: EdgeIndex, key: &str) -> bool {
         let present = self
             .edge_attr_table
             .get(&edge)

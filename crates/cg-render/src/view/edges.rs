@@ -22,7 +22,7 @@ use super::culling::{
 pub use super::hits::painted_edge_hits;
 use super::plans::{EdgePaintOptions, NODE_SIDE, PaintedEdge};
 use super::routing::{
-    BundleSlot, clean_waypoints, curved_edge, curve_control, haystack_edge, haystack_span,
+    BundleSlot, clean_waypoints, curve_control, curved_edge, haystack_edge, haystack_span,
     loop_edge, manhattan_bends, manhattan_edge, routed_options, should_use_haystack,
     should_use_manhattan, waypoint_edge,
 };

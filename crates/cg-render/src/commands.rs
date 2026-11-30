@@ -14,59 +14,17 @@
 
 use compograph_types::Point2;
 
+use crate::appearance::GraphTokens;
 use crate::label_plan::{PaintedEdgeLabel, PaintedLabel};
 use crate::shapes::NodeShape;
 use crate::style::NodeFill;
 use crate::text::LabelBackground;
-use crate::view::plans::{PaintedArrow, PaintedContainer, PaintedEdge, PaintedNode, PaintedRubberBand};
+use crate::view::plans::{
+    PaintedArrow, PaintedContainer, PaintedEdge, PaintedNode, PaintedRubberBand,
+};
 
-/// Semantic color tokens for the graph canvas.
-///
-/// Defaults preserve the historical hard-coded values; `light()`/`dark()`
-/// give hosts a starting point they may override per theme.
-#[derive(Clone, Copy, Debug)]
-pub struct GraphTokens {
-    /// Fill of a compound container background.
-    pub compound_fill: u32,
-    /// Stroke of a compound container border.
-    pub compound_border: u32,
-    /// Text color of a compound container title.
-    pub compound_title: u32,
-    /// Fill of the rubber-band box-selection rectangle (hex carries alpha).
-    pub rubber_band_fill: u32,
-    /// Stroke of the rubber-band box-selection rectangle.
-    pub rubber_band_stroke: u32,
-}
-
-impl GraphTokens {
-    /// Light-theme defaults; identical to the historical hard-coded values.
-    pub fn light() -> Self {
-        Self {
-            compound_fill: 0xe8eef7,
-            compound_border: 0x8a93a6,
-            compound_title: 0x39424e,
-            rubber_band_fill: 0x4a9eff22,
-            rubber_band_stroke: 0x2255aa,
-        }
-    }
-
-    /// Dark-theme defaults.
-    pub fn dark() -> Self {
-        Self {
-            compound_fill: 0x2a3038,
-            compound_border: 0x5a6375,
-            compound_title: 0xd8dee9,
-            rubber_band_fill: 0x4a9eff22,
-            rubber_band_stroke: 0x99bbff,
-        }
-    }
-}
-
-impl Default for GraphTokens {
-    fn default() -> Self {
-        Self::light()
-    }
-}
+// Semantic color tokens for the graph canvas live on
+// [`crate::appearance::GraphTokens`].
 
 /// Fill of a quad or polygon, solid or linear gradient.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -111,7 +69,10 @@ pub enum PaintCommand {
         opacity: f32,
     },
     /// Filled polygons sharing one color; adapters may batch them freely.
-    Triangles { polygons: Vec<Vec<Point2>>, color: u32 },
+    Triangles {
+        polygons: Vec<Vec<Point2>>,
+        color: u32,
+    },
     /// Filled polygon (node bodies); stroke arrives separately as `Outline`.
     Polygon {
         points: Vec<Point2>,
@@ -202,7 +163,10 @@ pub fn emit_paint(plans: &ResolvedPlans, tokens: &GraphTokens, out: &mut Vec<Pai
             .push(arrow.points.clone());
     }
     for (tint, polygons) in by_tint {
-        out.push(PaintCommand::Triangles { polygons, color: tint });
+        out.push(PaintCommand::Triangles {
+            polygons,
+            color: tint,
+        });
     }
     for node in &plans.nodes {
         let fill = node_fill(&node.fill);

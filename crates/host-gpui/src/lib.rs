@@ -20,6 +20,7 @@ use compograph_graph::{ChangeFilter, GraphChangeEvent, GraphStore};
 pub mod canvas;
 pub mod driver;
 pub mod refresh;
+pub mod theme;
 
 pub use canvas::graph_view;
 pub use driver::{LayoutDriver, LayoutProgress, SYNC_LAYOUT_NODE_LIMIT};

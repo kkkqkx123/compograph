@@ -331,25 +331,15 @@ mod tests {
         positions.insert(NodeIndex::new(0), Point2::new(0.0, 0.0));
         positions.insert(NodeIndex::new(1), Point2::new(100.0, 0.0));
         let chord = Rect::from_corners(Point2::new(40.0, -2.0), Point2::new(60.0, 2.0));
-        let straight = edges_in_rect_for_styles(
-            &graph,
-            &positions,
-            chord,
-            NODE_SIDE,
-            None,
-            None,
-            |_, _| EdgeCurve::Straight,
-        );
+        let straight =
+            edges_in_rect_for_styles(&graph, &positions, chord, NODE_SIDE, None, None, |_, _| {
+                EdgeCurve::Straight
+            });
         assert_eq!(straight, vec![(NodeIndex::new(0), NodeIndex::new(1))]);
-        let curved = edges_in_rect_for_styles(
-            &graph,
-            &positions,
-            chord,
-            NODE_SIDE,
-            None,
-            None,
-            |_, _| EdgeCurve::Bezier,
-        );
+        let curved =
+            edges_in_rect_for_styles(&graph, &positions, chord, NODE_SIDE, None, None, |_, _| {
+                EdgeCurve::Bezier
+            });
         assert!(curved.is_empty() || curved == straight);
         let off_chord = Rect::from_corners(Point2::new(40.0, 4.0), Point2::new(60.0, 20.0));
         let bent = edges_in_rect_for_styles(

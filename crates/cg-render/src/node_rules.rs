@@ -277,11 +277,17 @@ mod tests {
         let node = NodeIndex::new(1);
         let mut hit = HashMap::new();
         hit.insert("kind".to_string(), DataValue::Text("hub".into()));
-        let resolved =
-            bypass.resolve_node_with_data(&sheet, &mapper, node, None,
-                0,
-                NodeDataTables { attrs: &hit, classes: &BTreeSet::new() },
-            );
+        let resolved = bypass.resolve_node_with_data(
+            &sheet,
+            &mapper,
+            node,
+            None,
+            0,
+            NodeDataTables {
+                attrs: &hit,
+                classes: &BTreeSet::new(),
+            },
+        );
         assert_eq!(resolved.fill, NodeFill::solid(0x222222));
         let missing = bypass.resolve_node_with_data(
             &sheet,
@@ -297,11 +303,17 @@ mod tests {
         assert_eq!(missing.fill, NodeFill::solid(DEFAULT_NODE_FILL));
         let mut wrong = HashMap::new();
         wrong.insert("kind".to_string(), DataValue::Number(1.0));
-        let mismatched =
-            bypass.resolve_node_with_data(&sheet, &mapper, node, None,
-                0,
-                NodeDataTables { attrs: &wrong, classes: &BTreeSet::new() },
-            );
+        let mismatched = bypass.resolve_node_with_data(
+            &sheet,
+            &mapper,
+            node,
+            None,
+            0,
+            NodeDataTables {
+                attrs: &wrong,
+                classes: &BTreeSet::new(),
+            },
+        );
         assert_eq!(mismatched.fill, NodeFill::solid(DEFAULT_NODE_FILL));
     }
 
@@ -322,20 +334,32 @@ mod tests {
         let node = NodeIndex::new(0);
         let mut low = HashMap::new();
         low.insert("score".to_string(), DataValue::Number(0.0));
-        let bottom =
-            bypass.resolve_node_with_data(&sheet, &mapper, node, None,
-                0,
-                NodeDataTables { attrs: &low, classes: &BTreeSet::new() },
-            );
+        let bottom = bypass.resolve_node_with_data(
+            &sheet,
+            &mapper,
+            node,
+            None,
+            0,
+            NodeDataTables {
+                attrs: &low,
+                classes: &BTreeSet::new(),
+            },
+        );
         assert_eq!(bottom.scale, 0.5);
         assert_eq!(bottom.opacity, 0.2);
         let mut high = HashMap::new();
         high.insert("score".to_string(), DataValue::Number(200.0));
-        let top =
-            bypass.resolve_node_with_data(&sheet, &mapper, node, None,
-                0,
-                NodeDataTables { attrs: &high, classes: &BTreeSet::new() },
-            );
+        let top = bypass.resolve_node_with_data(
+            &sheet,
+            &mapper,
+            node,
+            None,
+            0,
+            NodeDataTables {
+                attrs: &high,
+                classes: &BTreeSet::new(),
+            },
+        );
         assert_eq!(top.scale, 2.0);
         assert_eq!(top.opacity, 1.0);
         let absent = bypass.resolve_node_with_data(
@@ -366,18 +390,30 @@ mod tests {
         let bypass = BypassStore::new();
         let node = NodeIndex::new(0);
         let both: BTreeSet<String> = ["a".into(), "b".into(), "c".into()].into_iter().collect();
-        let hit =
-            bypass.resolve_node_with_data(&sheet, &mapper, node, None,
-                0,
-                NodeDataTables { attrs: &HashMap::new(), classes: &both },
-            );
+        let hit = bypass.resolve_node_with_data(
+            &sheet,
+            &mapper,
+            node,
+            None,
+            0,
+            NodeDataTables {
+                attrs: &HashMap::new(),
+                classes: &both,
+            },
+        );
         assert_eq!(hit.fill, NodeFill::solid(0x333333));
         let single: BTreeSet<String> = ["a".into()].into_iter().collect();
-        let miss =
-            bypass.resolve_node_with_data(&sheet, &mapper, node, None,
-                0,
-                NodeDataTables { attrs: &HashMap::new(), classes: &single },
-            );
+        let miss = bypass.resolve_node_with_data(
+            &sheet,
+            &mapper,
+            node,
+            None,
+            0,
+            NodeDataTables {
+                attrs: &HashMap::new(),
+                classes: &single,
+            },
+        );
         assert_eq!(miss.fill, NodeFill::solid(DEFAULT_NODE_FILL));
     }
 }

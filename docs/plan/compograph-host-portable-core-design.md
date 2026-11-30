@@ -2,7 +2,9 @@
 
 > 版本：v1.0（设计定稿）
 > 日期：2026-11-30
-> 状态：待实施
+> 状态：M1–M4 已实施（内核五 crate 已去 gpui 依赖，`host-gpui` 承载反应式布线与 paint 翻译，
+> `GraphTokens` 已收敛并带 `light()`/`dark()`，纯净性校验见 `scripts/check-kernel-purity.sh`）。
+> 剩余：M5 host-cpui 最小闭环（依赖 CPUI 集成路径 C2）。
 > 关联文档：`docs/architecture/architecture-design.md`（现行分层）、`docs/plan/compograph-gpui-pre-migration.md`（gpui-pre 迁移）
 
 ---

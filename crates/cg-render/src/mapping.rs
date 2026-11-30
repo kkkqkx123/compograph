@@ -91,7 +91,8 @@ pub fn color_map(value: f64, src_min: f64, src_max: f64, start: u32, end: u32) -
 ///
 /// Out-of-range values clamp to the ends. Degenerate or non-finite inputs
 /// fall back to the lower destination bound.
-pub fn linear_map(value: f64, src_min: f64, src_max: f64, dst_min: f32, dst_max: f32) -> f32 {    if !value.is_finite() || !src_min.is_finite() || !src_max.is_finite() || src_max <= src_min {
+pub fn linear_map(value: f64, src_min: f64, src_max: f64, dst_min: f32, dst_max: f32) -> f32 {
+    if !value.is_finite() || !src_min.is_finite() || !src_max.is_finite() || src_max <= src_min {
         return dst_min;
     }
     let ratio = ((value - src_min) / (src_max - src_min)).clamp(0.0, 1.0);
@@ -149,21 +150,36 @@ mod tests {
         assert_eq!(absent.fill, NodeFill::solid(crate::fill::DEFAULT_NODE_FILL));
         let mut low = HashMap::new();
         low.insert("score".to_string(), DataValue::Number(0.0));
-        let bottom =
-            bypass.resolve_node_with_data(&sheet, &mapper, node, None,
-                0,
-                NodeDataTables { attrs: &low, classes: &BTreeSet::new() },
-            );
+        let bottom = bypass.resolve_node_with_data(
+            &sheet,
+            &mapper,
+            node,
+            None,
+            0,
+            NodeDataTables {
+                attrs: &low,
+                classes: &BTreeSet::new(),
+            },
+        );
         assert_eq!(bottom.fill, NodeFill::solid(0x000000));
         let mut high = HashMap::new();
         high.insert("score".to_string(), DataValue::Number(400.0));
-        let top =
-            bypass.resolve_node_with_data(&sheet, &mapper, node, None,
-                0,
-                NodeDataTables { attrs: &high, classes: &BTreeSet::new() },
-            );
+        let top = bypass.resolve_node_with_data(
+            &sheet,
+            &mapper,
+            node,
+            None,
+            0,
+            NodeDataTables {
+                attrs: &high,
+                classes: &BTreeSet::new(),
+            },
+        );
         assert_eq!(top.fill, NodeFill::solid(0xFFFFFF));
-        assert_eq!(color_map(f64::NAN, 0.0, 100.0, 0x000000, 0xFFFFFF), 0x000000);
+        assert_eq!(
+            color_map(f64::NAN, 0.0, 100.0, 0x000000, 0xFFFFFF),
+            0x000000
+        );
         assert_eq!(color_map(50.0, 1.0, 1.0, 0x112233, 0xFFFFFF), 0x112233);
         let mut edge_mapper = EdgeMapper::new();
         edge_mapper.add_color_map(EdgeColorMap {

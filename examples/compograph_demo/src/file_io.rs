@@ -44,7 +44,8 @@ pub fn write_bytes_file(content: &[u8], path: &str) -> Result<(), String> {
 
 /// Writes a document as JSON to a dialog-chosen path.
 pub fn export_json_to_path(document: &GraphDocument, path: &Path) -> Result<String, String> {
-    let encoded = compograph_graph::export_json(document).map_err(|error| error.message().to_string())?;
+    let encoded =
+        compograph_graph::export_json(document).map_err(|error| error.message().to_string())?;
     std::fs::write(path, encoded)
         .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
     Ok(format!(
@@ -109,12 +110,21 @@ mod tests {
         assert_ne!(JSON_PATH, DOT_PATH);
     }
 
+    /// Builds a scratch file path under the platform temp directory; the
+    /// historical hard-coded `/tmp/...` only resolves on Unix systems.
+    fn scratch_path(name: &str) -> String {
+        std::env::temp_dir()
+            .join(name)
+            .to_string_lossy()
+            .into_owned()
+    }
+
     #[test]
     fn json_file_round_trip_through_the_scratch_path() {
-        let path = "/tmp/compograph-graph-test.json";
+        let path = scratch_path("compograph-graph-test.json");
         let document = sample();
-        export_json_file(&document, path).expect("export works");
-        let decoded = import_json_file(path).expect("import works");
+        export_json_file(&document, &path).expect("export works");
+        let decoded = import_json_file(&path).expect("import works");
         assert_eq!(decoded, document);
         std::fs::remove_file(path).expect("scratch file is removed");
     }
@@ -126,10 +136,10 @@ mod tests {
 
     #[test]
     fn dot_file_round_trips_through_the_scratch_path() {
-        let path = "/tmp/compograph-graph-test.dot";
+        let path = scratch_path("compograph-graph-test.dot");
         let encoded = "digraph { a -> b [weight=2]; c; }";
-        write_text_file(encoded, path).expect("write works");
-        let document = import_dot_file(path).expect("dot import works");
+        write_text_file(encoded, &path).expect("write works");
+        let document = import_dot_file(&path).expect("dot import works");
         assert_eq!(document.nodes.len(), 3);
         assert_eq!(document.edges.len(), 1);
         assert!((document.edges[0].weight - 2.0).abs() < 1e-5);
@@ -139,9 +149,9 @@ mod tests {
 
     #[test]
     fn text_files_round_trip() {
-        let path = "/tmp/compograph-graph-test.txt";
-        write_text_file("digraph {}", path).expect("write works");
-        let back = std::fs::read_to_string(path).expect("read works");
+        let path = scratch_path("compograph-graph-test.txt");
+        write_text_file("digraph {}", &path).expect("write works");
+        let back = std::fs::read_to_string(&path).expect("read works");
         assert_eq!(back, "digraph {}");
         std::fs::remove_file(path).expect("scratch file is removed");
     }

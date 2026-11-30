@@ -20,8 +20,8 @@ pub use connectivity::{
     is_cyclic_directed_graph, is_cyclic_undirected_graph, undirected_connected_components,
 };
 pub use order::{
-    condensation_groups, immediate_dominators, kosaraju_components,
-    strongly_connected_components, topological_order, transitive_reduction,
+    condensation_groups, immediate_dominators, kosaraju_components, strongly_connected_components,
+    topological_order, transitive_reduction,
 };
 pub use paths::{
     all_pairs_shortest_paths, bellman_ford_paths, bidirectional_path_cost, heuristic_shortest_path,

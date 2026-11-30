@@ -13,9 +13,9 @@
 
 pub mod bundles;
 pub mod culling;
-pub mod edges;
 #[cfg(test)]
 mod edge_tests;
+pub mod edges;
 pub mod heads;
 pub mod hits;
 pub mod nodes;
@@ -28,7 +28,6 @@ pub use edges::{
     EdgeOrdinal, paint_edges, paint_edges_for, paint_edges_for_with_waypoints,
     paint_edges_with_options, paint_single_edge, paint_single_edge_with_waypoints,
 };
-pub use routing::{BundleSlot, curve_control, routed_options};
 pub use heads::{paint_arrows, paint_arrows_for_level, paint_single_arrow};
 pub use hits::painted_edge_hits;
 pub use nodes::{
@@ -40,3 +39,4 @@ pub use plans::{
     PARALLEL_STEP, PaintedArrow, PaintedContainer, PaintedEdge, PaintedNode, PaintedRubberBand,
     RUBBER_BAND_STROKE,
 };
+pub use routing::{BundleSlot, curve_control, routed_options};

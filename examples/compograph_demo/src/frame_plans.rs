@@ -11,12 +11,12 @@ use std::time::Instant;
 use compograph_graph::{DataValue, GraphStore, GraphView, NodeIndex, Positions};
 use compograph_interact::NODE_HALF_EXTENT;
 use compograph_render::{
-    CacheVersions, DetailLevel, EdgePaintOptions, EdgeStyle, FrameSample, NodeDataTables, NodeShape,
-    NodeStyle, PaintedArrow, PaintedContainer, PaintedEdge, PaintedEdgeLabel, PaintedLabel,
-    PaintedNode, PaintedRubberBand, PlanCounts, RefreshInput, StoredPlans, all_compound_bounds,
-    clip_painted_edge, edge_ordinals_for, graph_bounds, paint_arrows_for_level,
-    paint_edge_labels_for, paint_edges_for_with_waypoints, paint_labels_for, paint_nodes_for_level,
-    visible_node_ids, world_viewport_rect,
+    CacheVersions, DetailLevel, EdgePaintOptions, EdgeStyle, FrameSample, NodeDataTables,
+    NodeShape, NodeStyle, PaintedArrow, PaintedContainer, PaintedEdge, PaintedEdgeLabel,
+    PaintedLabel, PaintedNode, PaintedRubberBand, PlanCounts, RefreshInput, StoredPlans,
+    all_compound_bounds, clip_painted_edge, edge_ordinals_for, graph_bounds,
+    paint_arrows_for_level, paint_edge_labels_for, paint_edges_for_with_waypoints,
+    paint_labels_for, paint_nodes_for_level, visible_node_ids, world_viewport_rect,
 };
 use compograph_types::{Point2, Rect, Vec2};
 use gpui_kit::{Context, Window};
@@ -204,10 +204,7 @@ impl GraphWindow {
                 node,
                 Some(label),
                 degree,
-                NodeDataTables {
-                    attrs,
-                    classes,
-                },
+                NodeDataTables { attrs, classes },
             )
         };
         let world_rect = world_viewport_rect(&self.camera, self.viewport);
@@ -239,7 +236,7 @@ impl GraphWindow {
             RefCell::new(HashMap::new());
         let edge_style_of = |source: NodeIndex, target: NodeIndex| {
             if let Some(cached) = edge_styles.borrow().get(&(source, target)) {
-                return cached.clone();
+                return *cached;
             }
             let (attrs, classes) = match store.find_edge(source, target) {
                 Some(edge) => (
@@ -250,9 +247,7 @@ impl GraphWindow {
             };
             let resolved =
                 bypass.resolve_edge_with_data(sheet, edge_mapper, source, target, attrs, classes);
-            edge_styles
-                .borrow_mut()
-                .insert((source, target), resolved.clone());
+            edge_styles.borrow_mut().insert((source, target), resolved);
             resolved
         };
         let provisional = self

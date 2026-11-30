@@ -300,7 +300,7 @@ impl EdgeStylePatch {
 /// The render layer owns this value object so it never depends on a widget
 /// theme; kit applications translate their semantic colors into tokens once
 /// per theme change and build a sheet from them.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GraphTokens {
     pub node_fill: u32,
     pub node_stroke: u32,
@@ -308,9 +308,44 @@ pub struct GraphTokens {
     pub selected_fill: u32,
     pub hover_fill: u32,
     pub highlighted_edge: u32,
+    /// Fill of a compound container background.
+    pub compound_fill: u32,
+    /// Stroke of a compound container border.
+    pub compound_border: u32,
+    /// Text color of a compound container title.
+    pub compound_title: u32,
+    /// Fill of the rubber-band box-selection rectangle (hex carries alpha).
+    pub rubber_band_fill: u32,
+    /// Stroke of the rubber-band box-selection rectangle.
+    pub rubber_band_stroke: u32,
     pub label_size: f32,
     pub edge_label_size: f32,
     pub stroke_width: f32,
+}
+
+impl GraphTokens {
+    /// Light-theme palette; identical to the historical hard-coded values.
+    pub fn light() -> Self {
+        Self::default()
+    }
+
+    /// Dark-theme palette. Hosts may override any field per theme.
+    pub fn dark() -> Self {
+        Self {
+            node_fill: 0x3b6ea5,
+            node_stroke: 0x9db4cc,
+            edge_tint: 0x6f7d8f,
+            selected_fill: 0xff9f2e,
+            hover_fill: 0x6fa0c8,
+            highlighted_edge: 0xc9a23a,
+            compound_fill: 0x2a3038,
+            compound_border: 0x5a6375,
+            compound_title: 0xd8dee9,
+            rubber_band_fill: 0x4a9eff22,
+            rubber_band_stroke: 0x99bbff,
+            ..Self::default()
+        }
+    }
 }
 
 impl Default for GraphTokens {
@@ -322,6 +357,11 @@ impl Default for GraphTokens {
             selected_fill: crate::fill::SELECTED_NODE_FILL,
             hover_fill: crate::fill::HOVER_NODE_FILL,
             highlighted_edge: HIGHLIGHT_EDGE_TINT,
+            compound_fill: 0xe8eef7,
+            compound_border: 0x8a93a6,
+            compound_title: 0x39424e,
+            rubber_band_fill: 0x4a9eff22,
+            rubber_band_stroke: 0x2255aa,
             label_size: crate::text::DEFAULT_LABEL_SIZE,
             edge_label_size: crate::text::DEFAULT_EDGE_LABEL_SIZE,
             stroke_width: 1.5,

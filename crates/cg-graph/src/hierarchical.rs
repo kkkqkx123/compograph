@@ -139,13 +139,22 @@ fn agglomerative_groups(
         let mut merged = clusters[left].clone();
         merged.extend(clusters[right].iter().copied());
         merged.sort_unstable();
-        let (low, high) = if left < right { (left, right) } else { (right, left) };
+        let (low, high) = if left < right {
+            (left, right)
+        } else {
+            (right, left)
+        };
         clusters[low] = merged;
         clusters.remove(high);
     }
     let groups: Vec<Vec<NodeIndex>> = clusters
         .into_iter()
-        .map(|members| members.into_iter().map(|ordinal| points[ordinal].0).collect())
+        .map(|members| {
+            members
+                .into_iter()
+                .map(|ordinal| points[ordinal].0)
+                .collect()
+        })
         .collect();
     Ok(sorted_groups(groups))
 }
@@ -190,7 +199,8 @@ fn linkage_distance(
 }
 
 /// Disjoint-set union with path compression and union by rank.
-struct DisjointSets {    parent: Vec<usize>,
+struct DisjointSets {
+    parent: Vec<usize>,
     rank: Vec<u8>,
 }
 
@@ -393,7 +403,9 @@ mod tests {
     #[test]
     fn max_linkage_is_stricter_than_min_on_a_chain() {
         let mut graph: Graph = StableGraph::default();
-        let nodes: Vec<NodeIndex> = (0..3).map(|ordinal| graph.add_node(labelled(&ordinal.to_string()))).collect();
+        let nodes: Vec<NodeIndex> = (0..3)
+            .map(|ordinal| graph.add_node(labelled(&ordinal.to_string())))
+            .collect();
         let positions: Positions = [
             (nodes[0], Point2::new(0.0, 0.0)),
             (nodes[1], Point2::new(2.0, 0.0)),

@@ -16,6 +16,7 @@ compograph-render.workspace = true
 compograph-types.workspace = true
 compograph-interact.workspace = true
 gpui.workspace = true
+gpui-component.workspace = true
 
 [dev-dependencies]
 # The test-support feature pulls in `TestAppContext`, which the event

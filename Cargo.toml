@@ -44,6 +44,15 @@ gpui_platform = { package = "gpui-pre-platform", version = "=0.3.10", features =
     "runtime_shaders",
 ] }
 
+# Registry dependency on gpui-component at the same 0.8.x release
+# compograph_demo's `gpui-kit = "0.8"` resolves to, so the gpui-pre snapshot
+# pins unify (=0.3.10). `test-support` keeps its lib compilable when a test
+# build unifies `gpui/test-support` into the graph (its `Observed<E>` impl is
+# gated behind the same feature).
+gpui-component = { version = "0.8.1", default-features = false, features = [
+    "test-support",
+] }
+
 petgraph = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -12,14 +12,14 @@
 use std::collections::{HashMap, HashSet};
 
 use petgraph::Directed;
+use petgraph::Undirected;
+use petgraph::algo::maximum_flow::dinics;
 use petgraph::algo::{
     all_simple_paths, dsatur_coloring, greedy_feedback_arc_set, greedy_matching, maximal_cliques,
     maximum_matching,
 };
-use petgraph::algo::maximum_flow::dinics;
 use petgraph::graph::{Graph, NodeIndex as CompactIndex};
 use petgraph::stable_graph::{NodeIndex, StableGraph};
-use petgraph::Undirected;
 use petgraph::visit::{EdgeRef, IntoEdgeReferences};
 
 use crate::store::{EdgeData, NodeData};
@@ -50,10 +50,7 @@ pub fn maximum_flow_value(
     source: NodeIndex,
     goal: NodeIndex,
 ) -> (f32, Vec<(NodeIndex, NodeIndex, f32)>) {
-    if graph.node_weight(source).is_none()
-        || graph.node_weight(goal).is_none()
-        || source == goal
-    {
+    if graph.node_weight(source).is_none() || graph.node_weight(goal).is_none() || source == goal {
         return (0.0, Vec::new());
     }
     let (mirror, forward, _, _) = flow_mirror(graph);
@@ -83,8 +80,7 @@ pub fn maximum_flow_value(
 /// graphs yield no pairs.
 pub fn greedy_matching_pairs(graph: &GraphStore) -> Vec<(NodeIndex, NodeIndex)> {
     let (mirror, _, backward) = undirected_mirror(graph);
-    let matched: Vec<(CompactIndex, CompactIndex)> =
-        greedy_matching(&mirror).edges().collect();
+    let matched: Vec<(CompactIndex, CompactIndex)> = greedy_matching(&mirror).edges().collect();
     matching_pairs(matched, &backward)
 }
 
@@ -93,8 +89,7 @@ pub fn greedy_matching_pairs(graph: &GraphStore) -> Vec<(NodeIndex, NodeIndex)> 
 /// Shares the input contract and output ordering of [`greedy_matching_pairs`].
 pub fn maximum_matching_pairs(graph: &GraphStore) -> Vec<(NodeIndex, NodeIndex)> {
     let (mirror, _, backward) = undirected_mirror(graph);
-    let matched: Vec<(CompactIndex, CompactIndex)> =
-        maximum_matching(&mirror).edges().collect();
+    let matched: Vec<(CompactIndex, CompactIndex)> = maximum_matching(&mirror).edges().collect();
     matching_pairs(matched, &backward)
 }
 
@@ -115,7 +110,8 @@ pub fn dsatur_groups(graph: &GraphStore) -> (Vec<Vec<NodeIndex>>, usize) {
     for group in groups.iter_mut() {
         group.sort_unstable_by_key(|node| node.index());
     }
-    groups.sort_unstable_by_key(|group| group.first().map(|node| node.index()).unwrap_or(usize::MAX));
+    groups
+        .sort_unstable_by_key(|group| group.first().map(|node| node.index()).unwrap_or(usize::MAX));
     (groups, count)
 }
 
@@ -181,11 +177,7 @@ pub fn simple_paths_limited(
         return Vec::new();
     }
     all_simple_paths::<Vec<NodeIndex>, _, std::collections::hash_map::RandomState>(
-        graph,
-        from,
-        to,
-        0,
-        None,
+        graph, from, to, 0, None,
     )
     .take(limit)
     .collect()
@@ -232,7 +224,8 @@ fn flow_mirror(graph: &GraphStore) -> FlowMirror {
         if source == target {
             continue;
         }
-        if let (Some(from), Some(to)) = (forward.get(&source).copied(), forward.get(&target).copied())
+        if let (Some(from), Some(to)) =
+            (forward.get(&source).copied(), forward.get(&target).copied())
         {
             mirror.add_edge(from, to, reference.weight().weight.max(0.0));
             order.push((source, target));
@@ -266,7 +259,8 @@ fn undirected_mirror(graph: &GraphStore) -> UndirectedMirror {
         if !seen.insert((low, high)) {
             continue;
         }
-        if let (Some(from), Some(to)) = (forward.get(&source).copied(), forward.get(&target).copied())
+        if let (Some(from), Some(to)) =
+            (forward.get(&source).copied(), forward.get(&target).copied())
         {
             mirror.add_edge(from, to, ());
         }
@@ -279,7 +273,9 @@ mod tests {
     use super::*;
 
     fn labelled(label: &str) -> NodeData {
-        NodeData { label: label.into() }
+        NodeData {
+            label: label.into(),
+        }
     }
 
     fn weighted(weight: f32) -> EdgeData {
@@ -323,7 +319,9 @@ mod tests {
     #[test]
     fn coloring_and_cliques_cover_a_triangle() {
         let mut graph: GraphStore = StableGraph::default();
-        let nodes: Vec<NodeIndex> = (0..3).map(|ordinal| graph.add_node(labelled(&ordinal.to_string()))).collect();
+        let nodes: Vec<NodeIndex> = (0..3)
+            .map(|ordinal| graph.add_node(labelled(&ordinal.to_string())))
+            .collect();
         graph.add_edge(nodes[0], nodes[1], weighted(1.0));
         graph.add_edge(nodes[1], nodes[2], weighted(1.0));
         graph.add_edge(nodes[2], nodes[0], weighted(1.0));

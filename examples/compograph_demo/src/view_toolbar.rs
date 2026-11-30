@@ -85,9 +85,11 @@ impl GraphWindow {
                             .px_2()
                             .py_1()
                             .child(label)
-                            .on_click(cx.listener(move |this, _event: &ClickEvent, _window, cx| {
-                                this.switch_layout(picked, cx);
-                            })),
+                            .on_click(cx.listener(
+                                move |this, _event: &ClickEvent, _window, cx| {
+                                    this.switch_layout(picked, cx);
+                                },
+                            )),
                     );
                 }
                 bar
@@ -201,13 +203,12 @@ impl GraphWindow {
                         this.neighbor_hops = (this.neighbor_hops + 1) % 4;
                         let store = this.store.read(cx);
                         let view: &dyn GraphView = store;
-                        let (fringe, neighbor_edges) =
-                            GraphWindow::derive_neighborhood(
-                                view,
-                                &this.selection,
-                                &this.selected_edges,
-                                this.neighbor_hops,
-                            );
+                        let (fringe, neighbor_edges) = GraphWindow::derive_neighborhood(
+                            view,
+                            &this.selection,
+                            &this.selected_edges,
+                            this.neighbor_hops,
+                        );
                         this.neighbor_nodes = fringe;
                         this.neighbor_edges = neighbor_edges;
                         this.rebuild_bypass();

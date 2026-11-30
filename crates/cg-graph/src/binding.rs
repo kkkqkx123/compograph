@@ -140,23 +140,16 @@ mod tests {
 
     #[test]
     fn payload_and_endpoint_events_follow_their_categories() {
+        assert!(ChangeFilter::NODES.accepts(&GraphChangeEvent::NodeDataChanged(NodeIndex::new(0))));
+        assert!(ChangeFilter::DATA.accepts(&GraphChangeEvent::NodeDataChanged(NodeIndex::new(0))));
         assert!(
-            ChangeFilter::NODES.accepts(&GraphChangeEvent::NodeDataChanged(NodeIndex::new(0)))
-        );
-        assert!(
-            ChangeFilter::DATA.accepts(&GraphChangeEvent::NodeDataChanged(NodeIndex::new(0)))
-        );
-        assert!(
-            ChangeFilter::EDGES
-                .accepts(&GraphChangeEvent::EdgeEndpointsChanged(EdgeIndex::new(0)))
+            ChangeFilter::EDGES.accepts(&GraphChangeEvent::EdgeEndpointsChanged(EdgeIndex::new(0)))
         );
         assert!(
             !ChangeFilter::NODES
                 .accepts(&GraphChangeEvent::EdgeEndpointsChanged(EdgeIndex::new(0)))
         );
-        assert!(
-            ChangeFilter::DATA.accepts(&GraphChangeEvent::EdgeDataChanged(EdgeIndex::new(0)))
-        );
+        assert!(ChangeFilter::DATA.accepts(&GraphChangeEvent::EdgeDataChanged(EdgeIndex::new(0))));
     }
     #[test]
     fn node_filter_rejects_edge_edits_but_keeps_resets() {

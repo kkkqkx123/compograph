@@ -4,6 +4,7 @@ pub mod appearance;
 pub mod arrows;
 pub mod bypass;
 pub mod camera;
+pub mod commands;
 pub mod compound;
 pub mod edge_rules;
 pub mod export;
@@ -20,7 +21,6 @@ pub mod metrics;
 pub mod node_rules;
 pub mod palette;
 pub mod png;
-pub mod commands;
 pub mod raster;
 pub mod retained;
 pub mod selector;
@@ -59,9 +59,9 @@ pub use style::{
     BypassStore, DEFAULT_EDGE_TINT, DEFAULT_NODE_FILL, DEFAULT_NODE_STROKE, EdgeColorMap,
     EdgeCurve, EdgeMapper, EdgeNumberMap, EdgePredicate, EdgeStyle, EdgeStylePatch, GraphTokens,
     HIGHLIGHT_EDGE_TINT, HOVER_NODE_FILL, MAX_RANK_SCALE, MIN_RANK_SCALE, NodeColorMap,
-    NodeDataTables, NodeFill,
-    NodeNumberMap, NodePredicate, NodeStyle, NodeStylePatch, SCC_GROUP_FILLS, SCC_OVERFLOW_FILL,
-    SELECTED_NODE_FILL, StyleMapper, StyleSheet, color_map, linear_map, scale_for_rank, scc_fill,
+    NodeDataTables, NodeFill, NodeNumberMap, NodePredicate, NodeStyle, NodeStylePatch,
+    SCC_GROUP_FILLS, SCC_OVERFLOW_FILL, SELECTED_NODE_FILL, StyleMapper, StyleSheet, color_map,
+    linear_map, scale_for_rank, scc_fill,
 };
 pub use synth::{SynthGraph, chain_with_cross_edges, grid_with_random_edges};
 pub use text::{
@@ -69,23 +69,21 @@ pub use text::{
     EDGE_LABEL_GAP, LABEL_BACKGROUND_FILL, LABEL_BACKGROUND_PAD, LABEL_CORNER_RADIUS, LABEL_GAP,
     LABEL_LINE_HEIGHT_SCALE, LabelAlign, LabelBackground, LabelStyle, MAX_LABEL_CHARS_PER_LINE,
     PaintedEdgeLabel, PaintedLabel, draws_labels, edge_label_anchor, edge_label_angle,
-    estimate_label_block, label_envelope, label_envelope_styled, line_height, node_label_origin, paint_edge_labels_for,
-    paint_edge_labels_for_with_style, paint_labels_for, paint_labels_for_with_style,
-    split_label_lines,
+    estimate_label_block, label_envelope, label_envelope_styled, line_height, node_label_origin,
+    paint_edge_labels_for, paint_edge_labels_for_with_style, paint_labels_for,
+    paint_labels_for_with_style, split_label_lines,
 };
 pub use transition::{
-    EdgeStyleTransition, NodeStyleTransition, blend_edge_style, blend_label_style,
-    blend_node_style,
+    EdgeStyleTransition, NodeStyleTransition, blend_edge_style, blend_label_style, blend_node_style,
 };
 pub use view::{
-    ARROW_HALF_WIDTH, ARROW_LENGTH, EDGE_AGGREGATION_THRESHOLD, BundleSlot, EdgeOrdinal,
-    EdgePaintOptions, NODE_SIDE,
-    PARALLEL_STEP, PaintedArrow, PaintedContainer, PaintedEdge, PaintedNode, PaintedRubberBand,
-    bundle_slot, curve_control, edge_ordinals_for, loop_ordinal, paint_arrows,
-    paint_arrows_for_level, paint_edges, paint_edges_for, paint_edges_for_with_waypoints,
-    paint_edges_with_options, paint_nodes, paint_nodes_for, paint_nodes_for_level,
-    paint_single_arrow, paint_single_edge, paint_single_edge_with_waypoints, paint_single_node,
-    paint_single_node_for_level, painted_edge_hits, routed_options, visible_node_ids,
-    world_viewport_rect,
+    ARROW_HALF_WIDTH, ARROW_LENGTH, BundleSlot, EDGE_AGGREGATION_THRESHOLD, EdgeOrdinal,
+    EdgePaintOptions, NODE_SIDE, PARALLEL_STEP, PaintedArrow, PaintedContainer, PaintedEdge,
+    PaintedNode, PaintedRubberBand, bundle_slot, curve_control, edge_ordinals_for, loop_ordinal,
+    paint_arrows, paint_arrows_for_level, paint_edges, paint_edges_for,
+    paint_edges_for_with_waypoints, paint_edges_with_options, paint_nodes, paint_nodes_for,
+    paint_nodes_for_level, paint_single_arrow, paint_single_edge, paint_single_edge_with_waypoints,
+    paint_single_node, paint_single_node_for_level, painted_edge_hits, routed_options,
+    visible_node_ids, world_viewport_rect,
 };
 pub use waypoints::WaypointStore;

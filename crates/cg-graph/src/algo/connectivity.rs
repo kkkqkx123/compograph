@@ -92,7 +92,8 @@ pub fn undirected_connected_components(graph: &Graph) -> Vec<Vec<NodeIndex>> {
         group.sort_unstable_by_key(|node| node.index());
         groups.push(group);
     }
-    groups.sort_unstable_by_key(|group| group.first().map(|node| node.index()).unwrap_or(usize::MAX));
+    groups
+        .sort_unstable_by_key(|group| group.first().map(|node| node.index()).unwrap_or(usize::MAX));
     groups
 }
 
@@ -140,12 +141,9 @@ pub fn biconnected_components(graph: &Graph) -> Vec<Vec<NodeIndex>> {
         group.sort_unstable_by_key(|node| node.index());
         group.dedup_by_key(|node| node.index());
     }
-    search.groups.sort_unstable_by_key(|group| {
-        group
-            .iter()
-            .map(|node| node.index())
-            .collect::<Vec<_>>()
-    });
+    search
+        .groups
+        .sort_unstable_by_key(|group| group.iter().map(|node| node.index()).collect::<Vec<_>>());
     search.groups
 }
 /// True when a directed path leads from `from` to `to`.
@@ -540,7 +538,9 @@ mod tests {
         assert_eq!(biconnected_components(&ring), vec![nodes]);
         assert!(biconnected_components(&StableGraph::default()).is_empty());
         let mut lonely: Graph = StableGraph::default();
-        let solo = lonely.add_node(NodeData { label: "solo".into() });
+        let solo = lonely.add_node(NodeData {
+            label: "solo".into(),
+        });
         assert_eq!(biconnected_components(&lonely), vec![vec![solo]]);
         let mut parallel: Graph = StableGraph::default();
         let x = parallel.add_node(NodeData { label: "x".into() });
@@ -596,7 +596,9 @@ mod tests {
         assert!(is_cyclic_undirected_graph(&graph));
         assert!(!is_bipartite_graph(&graph));
         let mut lonely: Graph = StableGraph::default();
-        lonely.add_node(NodeData { label: "lonely".into() });
+        lonely.add_node(NodeData {
+            label: "lonely".into(),
+        });
         assert!(is_bipartite_graph(&lonely));
     }
 }

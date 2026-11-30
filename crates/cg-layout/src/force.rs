@@ -208,12 +208,7 @@ impl ForceWorkspace {
             &mut self.offsets,
             options,
         );
-        apply_edge_forces(
-            snapshot,
-            &self.coordinates,
-            &mut self.offsets,
-            options,
-        );
+        apply_edge_forces(snapshot, &self.coordinates, &mut self.offsets, options);
         apply_gravity(&self.coordinates, &mut self.offsets, options);
         move_nodes(
             snapshot.nodes(),

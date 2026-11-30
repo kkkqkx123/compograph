@@ -48,11 +48,7 @@ pub fn shortest_path_cost(graph: &Graph, start: NodeIndex, goal: NodeIndex) -> O
 ///
 /// Delegates directly to petgraph, which needs no compact index bound here.
 /// Missing endpoints yield no cost rather than an error.
-pub fn bidirectional_path_cost(
-    graph: &Graph,
-    start: NodeIndex,
-    goal: NodeIndex,
-) -> Option<f32> {
+pub fn bidirectional_path_cost(graph: &Graph, start: NodeIndex, goal: NodeIndex) -> Option<f32> {
     if graph.node_weight(start).is_none() || graph.node_weight(goal).is_none() {
         return None;
     }
@@ -84,9 +80,12 @@ pub fn spfa_paths(graph: &Graph, source: NodeIndex) -> Result<DistanceMaps, Node
                 let reached = paths.distances.get(slot).copied().unwrap_or(f32::INFINITY);
                 if reached.is_finite() {
                     distances.insert(node, reached);
-                    let parent = paths.predecessors.get(slot).copied().flatten().and_then(
-                        |mirror_parent| backward.get(&mirror_parent).copied(),
-                    );
+                    let parent = paths
+                        .predecessors
+                        .get(slot)
+                        .copied()
+                        .flatten()
+                        .and_then(|mirror_parent| backward.get(&mirror_parent).copied());
                     predecessors.insert(node, parent);
                 }
             }
@@ -104,9 +103,7 @@ pub fn spfa_paths(graph: &Graph, source: NodeIndex) -> Result<DistanceMaps, Node
 /// Runs on the weight mirror for the same compactness reason as the negative
 /// weight searches. Only reachable pairs are present and the diagonal holds
 /// zeros. Returns a cycle member when a negative cycle exists.
-pub fn johnson_paths(
-    graph: &Graph,
-) -> Result<HashMap<(NodeIndex, NodeIndex), f32>, NodeIndex> {
+pub fn johnson_paths(graph: &Graph) -> Result<HashMap<(NodeIndex, NodeIndex), f32>, NodeIndex> {
     if graph.node_count() == 0 {
         return Ok(HashMap::new());
     }
@@ -138,11 +135,7 @@ pub fn johnson_paths(
 /// Runs on the weight mirror so removed indices cannot break the dense
 /// counter the upstream search keeps. Nodes visited fewer than `k` times are
 /// absent. A zero `k` or missing source yields an empty map.
-pub fn kth_shortest_costs(
-    graph: &Graph,
-    start: NodeIndex,
-    k: usize,
-) -> HashMap<NodeIndex, f32> {
+pub fn kth_shortest_costs(graph: &Graph, start: NodeIndex, k: usize) -> HashMap<NodeIndex, f32> {
     if k == 0 || graph.node_weight(start).is_none() {
         return HashMap::new();
     }
@@ -152,7 +145,9 @@ pub fn kth_shortest_costs(
     };
     k_shortest_path(&mirror, mirror_start, None, k, |edge| *edge.weight())
         .into_iter()
-        .filter_map(|(mirror_node, cost)| backward.get(&mirror_node).copied().map(|node| (node, cost)))
+        .filter_map(|(mirror_node, cost)| {
+            backward.get(&mirror_node).copied().map(|node| (node, cost))
+        })
         .collect()
 }
 
@@ -526,10 +521,7 @@ mod tests {
         let (graph, a, _, _, d) = diamond();
         assert_eq!(bidirectional_path_cost(&graph, a, d), Some(3.0));
         assert_eq!(bidirectional_path_cost(&graph, d, a), None);
-        assert_eq!(
-            bidirectional_path_cost(&graph, a, NodeIndex::new(99)),
-            None
-        );
+        assert_eq!(bidirectional_path_cost(&graph, a, NodeIndex::new(99)), None);
     }
 
     #[test]
@@ -542,7 +534,12 @@ mod tests {
         graph.add_edge(b, c, EdgeData { weight: 1.0 });
         let (distances, _) = spfa_paths(&graph, a).expect("no cycle");
         assert_eq!(distances.get(&c), Some(&-1.0));
-        assert!(spfa_paths(&graph, NodeIndex::new(99)).expect("missing").0.is_empty());
+        assert!(
+            spfa_paths(&graph, NodeIndex::new(99))
+                .expect("missing")
+                .0
+                .is_empty()
+        );
     }
 
     #[test]
@@ -551,7 +548,11 @@ mod tests {
         let matrix = johnson_paths(&graph).expect("the diamond has no cycle");
         assert_eq!(matrix.get(&(a, d)), Some(&3.0));
         assert_eq!(matrix.get(&(a, a)), Some(&0.0));
-        assert!(johnson_paths(&StableGraph::default()).expect("empty").is_empty());
+        assert!(
+            johnson_paths(&StableGraph::default())
+                .expect("empty")
+                .is_empty()
+        );
     }
 
     #[test]

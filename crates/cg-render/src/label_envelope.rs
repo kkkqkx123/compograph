@@ -3,9 +3,7 @@
 use compograph_geometry::{cubic_bezier, quadratic_bezier};
 use compograph_types::{Point2, Rect, Vec2};
 
-use crate::label_style::{
-    DEFAULT_LABEL_SIZE, LabelAlign, LabelBackground, LabelStyle,
-};
+use crate::label_style::{DEFAULT_LABEL_SIZE, LabelAlign, LabelBackground, LabelStyle};
 use crate::label_wrap::{line_height, split_label_lines};
 use crate::view::PaintedEdge;
 
