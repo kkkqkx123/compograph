@@ -56,6 +56,14 @@ impl GraphStore {
         self.node_attr_table.get(&node).cloned().unwrap_or_default()
     }
 
+    /// Borrowed attribute table of `node` for hot paths; none when absent.
+    ///
+    /// Callers keep one empty table per frame and fall back to it, so per-node
+    /// clones disappear from style resolution without heap work per node.
+    pub fn node_attrs_ref(&self, node: NodeIndex) -> Option<&HashMap<String, DataValue>> {
+        self.node_attr_table.get(&node)
+    }
+
     /// Single attribute of `node`, if present.
     pub fn node_attr(&self, node: NodeIndex, key: &str) -> Option<DataValue> {
         self.node_attr_table
@@ -112,6 +120,11 @@ impl GraphStore {
     /// Attribute table of `edge`; empty when absent or removed.
     pub fn edge_attrs(&self, edge: EdgeIndex) -> HashMap<String, DataValue> {
         self.edge_attr_table.get(&edge).cloned().unwrap_or_default()
+    }
+
+    /// Borrowed attribute table of `edge` for hot paths; none when absent.
+    pub fn edge_attrs_ref(&self, edge: EdgeIndex) -> Option<&HashMap<String, DataValue>> {
+        self.edge_attr_table.get(&edge)
     }
 
     /// Single attribute of `edge`, if present.

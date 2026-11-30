@@ -24,6 +24,14 @@ impl GraphStore {
             .unwrap_or_default()
     }
 
+    /// Borrowed class set of `node` for hot paths; none when absent.
+    ///
+    /// Callers keep one empty set per frame and fall back to it, so per-node
+    /// clones disappear from style resolution without heap work per node.
+    pub fn node_classes_ref(&self, node: NodeIndex) -> Option<&BTreeSet<String>> {
+        self.node_class_table.get(&node)
+    }
+
     /// True when `node` carries `class`.
     pub fn node_has_class(&self, node: NodeIndex, class: &str) -> bool {
         self.node_class_table
@@ -117,6 +125,11 @@ impl GraphStore {
             .get(&edge)
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// Borrowed class set of `edge` for hot paths; none when absent.
+    pub fn edge_classes_ref(&self, edge: EdgeIndex) -> Option<&BTreeSet<String>> {
+        self.edge_class_table.get(&edge)
     }
 
     /// True when `edge` carries `class`.

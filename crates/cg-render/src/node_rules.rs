@@ -166,6 +166,9 @@ impl StyleMapper {
     }
 
     /// Full resolution carrying attribute and class tables.
+    ///
+    /// Empty mappers return the base clone and empty patches never apply, so
+    /// later rules keep their precedence without redundant style construction.
     pub fn resolve_node_with_data(
         &self,
         base: &NodeStyle,
@@ -175,10 +178,16 @@ impl StyleMapper {
         attrs: &HashMap<String, DataValue>,
         classes: &BTreeSet<String>,
     ) -> NodeStyle {
+        if self.rules.is_empty() {
+            return base.clone();
+        }
         let mut resolved = base.clone();
         for rule in &self.rules {
             match rule {
                 NodeStyleRule::Predicate(entry) => {
+                    if entry.patch.is_empty() {
+                        continue;
+                    }
                     if entry.predicate.matches(node, label, degree, attrs, classes) {
                         resolved = entry.patch.apply_to(&resolved);
                     }

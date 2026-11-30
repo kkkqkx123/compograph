@@ -4,7 +4,7 @@
 //! neighborhood derivation, bypass rebuilds, and the spatial index the hit
 //! testing shares with the canvas. It never paints or talks to dialogs.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use compograph_graph::{DataValue, GraphStore, GraphView, NodeIndex, Positions};
 use compograph_interact::{
@@ -157,6 +157,8 @@ impl GraphWindow {
         if self.lod != DetailLevel::Minimal {
             let camera = self.camera;
             let viewport = self.viewport;
+            let empty_attrs: HashMap<String, DataValue> = HashMap::new();
+            let empty_classes: BTreeSet<String> = BTreeSet::new();
             for node in view.node_ids() {
                 let Some(center) = positions.get(&node) else {
                     continue;
@@ -168,18 +170,15 @@ impl GraphWindow {
                 if label.trim().is_empty() {
                     continue;
                 }
-                let attrs = store.node_attrs(node);
-                let classes = store.node_classes(node);
+                let attrs = store.node_attrs_ref(node).unwrap_or(&empty_attrs);
+                let classes = store.node_classes_ref(node).unwrap_or(&empty_classes);
                 let style = self.bypass.resolve_node_with_data(
                     &self.sheet,
                     &self.mapper,
                     node,
                     Some(label.as_str()),
                     view.degree(node),
-                    compograph_render::NodeDataTables {
-                        attrs: &attrs,
-                        classes: &classes,
-                    },
+                    compograph_render::NodeDataTables { attrs, classes },
                 );
                 let screen = camera.world_to_viewport(viewport, *center);
                 let side = (compograph_render::NODE_SIDE * style.scale).max(4.0);
@@ -206,7 +205,13 @@ impl GraphWindow {
                 if text.trim().is_empty() {
                     continue;
                 }
-                let (attrs, classes) = Self::edge_attrs_classes(store, source, target);
+                let (attrs, classes) = match store.find_edge(source, target) {
+                    Some(edge) => (
+                        store.edge_attrs_ref(edge).unwrap_or(&empty_attrs),
+                        store.edge_classes_ref(edge).unwrap_or(&empty_classes),
+                    ),
+                    None => (&empty_attrs, &empty_classes),
+                };
                 let size = self
                     .bypass
                     .resolve_edge_with_data(
@@ -214,8 +219,8 @@ impl GraphWindow {
                         &self.edge_mapper,
                         source,
                         target,
-                        &attrs,
-                        &classes,
+                        attrs,
+                        classes,
                     )
                     .label_size;
                 let start = camera.world_to_viewport(viewport, *a);
@@ -270,8 +275,10 @@ impl GraphWindow {
             .map(|data| data.label.clone())
             .unwrap_or_default();
         let view: &dyn GraphView = store;
-        let attrs = store.node_attrs(node);
-        let classes = store.node_classes(node);
+        let empty_attrs: HashMap<String, DataValue> = HashMap::new();
+        let empty_classes: BTreeSet<String> = BTreeSet::new();
+        let attrs = store.node_attrs_ref(node).unwrap_or(&empty_attrs);
+        let classes = store.node_classes_ref(node).unwrap_or(&empty_classes);
         self.bypass
             .resolve_node_with_data(
                 &self.sheet,
@@ -279,10 +286,7 @@ impl GraphWindow {
                 node,
                 Some(label.as_str()),
                 view.degree(node),
-                compograph_render::NodeDataTables {
-                    attrs: &attrs,
-                    classes: &classes,
-                },
+                compograph_render::NodeDataTables { attrs, classes },
             )
             .shape
     }

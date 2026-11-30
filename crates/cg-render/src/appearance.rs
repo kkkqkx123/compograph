@@ -295,11 +295,62 @@ impl EdgeStylePatch {
     }
 }
 
+/// Framework-agnostic theme tokens mapped onto a stylesheet.
+///
+/// The render layer owns this value object so it never depends on a widget
+/// theme; kit applications translate their semantic colors into tokens once
+/// per theme change and build a sheet from them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GraphTokens {
+    pub node_fill: u32,
+    pub node_stroke: u32,
+    pub edge_tint: u32,
+    pub selected_fill: u32,
+    pub hover_fill: u32,
+    pub highlighted_edge: u32,
+    pub label_size: f32,
+    pub edge_label_size: f32,
+    pub stroke_width: f32,
+}
+
+impl Default for GraphTokens {
+    fn default() -> Self {
+        Self {
+            node_fill: crate::fill::DEFAULT_NODE_FILL,
+            node_stroke: DEFAULT_NODE_STROKE,
+            edge_tint: DEFAULT_EDGE_TINT,
+            selected_fill: crate::fill::SELECTED_NODE_FILL,
+            hover_fill: crate::fill::HOVER_NODE_FILL,
+            highlighted_edge: HIGHLIGHT_EDGE_TINT,
+            label_size: crate::text::DEFAULT_LABEL_SIZE,
+            edge_label_size: crate::text::DEFAULT_EDGE_LABEL_SIZE,
+            stroke_width: 1.5,
+        }
+    }
+}
+
 /// Default styles shared by every element.
 #[derive(Clone, Debug, Default)]
 pub struct StyleSheet {
     pub node: NodeStyle,
     pub edge: EdgeStyle,
+}
+
+impl StyleSheet {
+    /// Builds default styles from theme tokens without per-field overwrites.
+    ///
+    /// Selection, hover, and highlight colors stay in the bypass channel; the
+    /// sheet only carries the resting appearance derived from the tokens.
+    pub fn from_tokens(tokens: &GraphTokens) -> Self {
+        let mut sheet = Self::default();
+        sheet.node.fill = crate::fill::NodeFill::solid(tokens.node_fill);
+        sheet.node.stroke = tokens.node_stroke;
+        sheet.node.stroke_width = tokens.stroke_width;
+        sheet.node.label_size = tokens.label_size;
+        sheet.edge.tint = tokens.edge_tint;
+        sheet.edge.label_size = tokens.edge_label_size;
+        sheet
+    }
 }
 
 #[cfg(test)]
@@ -338,6 +389,29 @@ mod tests {
         let resolved = patch.apply_to(&base);
         assert_eq!(resolved.fill.start, 0x111111);
         assert_eq!(resolved.fill.end, 0x222222);
+    }
+
+    #[test]
+    fn tokens_build_resting_styles_without_bypass_colors() {
+        let tokens = GraphTokens {
+            node_fill: 0x112233,
+            node_stroke: 0x445566,
+            edge_tint: 0x778899,
+            label_size: 13.0,
+            edge_label_size: 10.0,
+            stroke_width: 2.0,
+            ..GraphTokens::default()
+        };
+        let sheet = StyleSheet::from_tokens(&tokens);
+        assert_eq!(sheet.node.fill, NodeFill::solid(0x112233));
+        assert_eq!(sheet.node.stroke, 0x445566);
+        assert_eq!(sheet.edge.tint, 0x778899);
+        assert_eq!(sheet.node.label_size, 13.0);
+        assert_eq!(sheet.edge.label_size, 10.0);
+        assert_eq!(sheet.node.stroke_width, 2.0);
+        let defaults = StyleSheet::from_tokens(&GraphTokens::default());
+        assert_eq!(defaults.node.fill, NodeStyle::default().fill);
+        assert_eq!(defaults.edge.tint, EdgeStyle::default().tint);
     }
 
     #[test]

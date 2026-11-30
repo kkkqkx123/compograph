@@ -4,15 +4,16 @@
 //! owned paint plans. It holds no callbacks; the view modules consume the
 //! returned parts.
 
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
 use std::time::Instant;
 
-use compograph_graph::{GraphStore, GraphView, NodeIndex, Positions};
+use compograph_graph::{DataValue, GraphStore, GraphView, NodeIndex, Positions};
 use compograph_interact::NODE_HALF_EXTENT;
 use compograph_render::{
-    CacheVersions, DetailLevel, EdgePaintOptions, FrameSample, NodeDataTables, NodeShape,
-    PaintedArrow, PaintedContainer, PaintedEdge, PaintedEdgeLabel, PaintedLabel, PaintedNode,
-    PaintedRubberBand, PlanCounts, RefreshInput, StoredPlans, all_compound_bounds,
+    CacheVersions, DetailLevel, EdgePaintOptions, EdgeStyle, FrameSample, NodeDataTables, NodeShape,
+    NodeStyle, PaintedArrow, PaintedContainer, PaintedEdge, PaintedEdgeLabel, PaintedLabel,
+    PaintedNode, PaintedRubberBand, PlanCounts, RefreshInput, StoredPlans, all_compound_bounds,
     clip_painted_edge, edge_ordinals_for, graph_bounds, paint_arrows_for_level,
     paint_edge_labels_for, paint_edges_for_with_waypoints, paint_labels_for, paint_nodes_for_level,
     visible_node_ids, world_viewport_rect,
@@ -188,12 +189,15 @@ impl GraphWindow {
         let mapper = &self.mapper;
         let edge_mapper = &self.edge_mapper;
         let bypass = &self.bypass;
-        let style_of = |node: NodeIndex| {
+        // Frame-local fallbacks so borrowed tables never allocate per node.
+        let empty_attrs: HashMap<String, DataValue> = HashMap::new();
+        let empty_classes: BTreeSet<String> = BTreeSet::new();
+        let resolve_one = |node: NodeIndex| {
             let entry =
                 label_entry(labels, node).map(|(_, label, degree)| (label.as_str(), *degree));
             let (label, degree) = entry.unwrap_or(("", 0));
-            let attrs = store.node_attrs(node);
-            let classes = store.node_classes(node);
+            let attrs = store.node_attrs_ref(node).unwrap_or(&empty_attrs);
+            let classes = store.node_classes_ref(node).unwrap_or(&empty_classes);
             bypass.resolve_node_with_data(
                 sheet,
                 mapper,
@@ -201,19 +205,18 @@ impl GraphWindow {
                 Some(label),
                 degree,
                 NodeDataTables {
-                    attrs: &attrs,
-                    classes: &classes,
+                    attrs,
+                    classes,
                 },
             )
-        };
-        let edge_style_of = |source: NodeIndex, target: NodeIndex| {
-            let (attrs, classes) = Self::edge_attrs_classes(store, source, target);
-            bypass.resolve_edge_with_data(sheet, edge_mapper, source, target, &attrs, &classes)
         };
         let world_rect = world_viewport_rect(&self.camera, self.viewport);
         // First pass with squares for a provisional level; the minimal level
         // paints squares, so its visible set is the square set. Other levels
-        // paint true shapes and refine the set with per-node shapes.
+        // paint true shapes and refine the set with per-node shapes. The
+        // square envelope contains every shape, so the square set is a
+        // superset of the true visible set and one resolution per candidate
+        // covers paint, refinement, and labels.
         let square_ids = visible_node_ids(
             positions,
             &self.spatial,
@@ -221,41 +224,54 @@ impl GraphWindow {
             NODE_HALF_EXTENT,
             |_| NodeShape::Square,
         );
+        let mut node_styles: HashMap<NodeIndex, NodeStyle> =
+            HashMap::with_capacity(square_ids.len());
+        for node in &square_ids {
+            node_styles.insert(*node, resolve_one(*node));
+        }
+        let style_of = |node: NodeIndex| {
+            if let Some(cached) = node_styles.get(&node) {
+                return cached.clone();
+            }
+            resolve_one(node)
+        };
+        let edge_styles: RefCell<HashMap<(NodeIndex, NodeIndex), EdgeStyle>> =
+            RefCell::new(HashMap::new());
+        let edge_style_of = |source: NodeIndex, target: NodeIndex| {
+            if let Some(cached) = edge_styles.borrow().get(&(source, target)) {
+                return cached.clone();
+            }
+            let (attrs, classes) = match store.find_edge(source, target) {
+                Some(edge) => (
+                    store.edge_attrs_ref(edge).unwrap_or(&empty_attrs),
+                    store.edge_classes_ref(edge).unwrap_or(&empty_classes),
+                ),
+                None => (&empty_attrs, &empty_classes),
+            };
+            let resolved =
+                bypass.resolve_edge_with_data(sheet, edge_mapper, source, target, attrs, classes);
+            edge_styles
+                .borrow_mut()
+                .insert((source, target), resolved.clone());
+            resolved
+        };
         let provisional = self
             .lod_params
             .select(self.camera.zoom, square_ids.len(), self.lod);
         let visible_ids = if provisional == DetailLevel::Minimal {
             square_ids
         } else {
-            let shapes: HashMap<NodeIndex, NodeShape> = labels
-                .iter()
-                .map(|(node, label, degree)| {
-                    let attrs = store.node_attrs(*node);
-                    let classes = store.node_classes(*node);
-                    (
-                        *node,
-                        bypass
-                            .resolve_node_with_data(
-                                sheet,
-                                mapper,
-                                *node,
-                                Some(label.as_str()),
-                                *degree,
-                                NodeDataTables {
-                                    attrs: &attrs,
-                                    classes: &classes,
-                                },
-                            )
-                            .shape,
-                    )
-                })
-                .collect();
             visible_node_ids(
                 positions,
                 &self.spatial,
                 world_rect,
                 NODE_HALF_EXTENT,
-                |node| shapes.get(&node).copied().unwrap_or_default(),
+                |node| {
+                    node_styles
+                        .get(&node)
+                        .map(|style| style.shape)
+                        .unwrap_or_default()
+                },
             )
         };
         self.lod = self

@@ -145,6 +145,9 @@ impl EdgeMapper {
     }
 
     /// Full resolution carrying attribute and class tables.
+    ///
+    /// Empty mappers return the base copy and empty patches never apply, so
+    /// later rules keep their precedence without redundant style construction.
     pub fn resolve_edge_with_data(
         &self,
         base: &EdgeStyle,
@@ -153,10 +156,16 @@ impl EdgeMapper {
         attrs: &HashMap<String, DataValue>,
         classes: &BTreeSet<String>,
     ) -> EdgeStyle {
+        if self.rules.is_empty() {
+            return *base;
+        }
         let mut resolved = *base;
         for rule in &self.rules {
             match rule {
                 EdgeStyleRule::Predicate(entry) => {
+                    if entry.patch.is_empty() {
+                        continue;
+                    }
                     if entry.predicate.matches(source, target, attrs, classes) {
                         resolved = entry.patch.apply_to(&resolved);
                     }
