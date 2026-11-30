@@ -100,7 +100,7 @@ cg-graph 依赖 gpui 仅因 `EventEmitter` 标记 trait 必须在类型定义侧
 **决策：gpui 以 crates.io 的 `gpui-pre` 快照依赖引入，精确 pin；仓库内不保留上游源码（不 vendored、不挂 submodule）。**
 
 历史上本项目曾以 submodule 挂载 zed-gpui `lean` 快照并以 path 依赖消费，2026-10-09
-切换为 gpui-pre。完整分析与取舍见 gpui-kit 仓库 `docs/plan/compograph-gpui-pre-migration.md`。
+切换为 gpui-pre。完整分析与取舍见本仓库 `docs/plan/compograph-gpui-pre-migration.md`。
 
 | 维度 | 仓库内源码（submodule + path，已否决） | crates.io 快照（当前） |
 |---|---|---|
