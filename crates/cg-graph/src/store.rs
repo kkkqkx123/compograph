@@ -10,8 +10,6 @@ use petgraph::stable_graph::{EdgeIndex, NodeIndex, StableGraph};
 use petgraph::visit::{EdgeRef, IntoEdgeReferences, IntoNodeIdentifiers};
 use petgraph::{Directed, Direction};
 
-use gpui::Context;
-
 use crate::adjacency::AdjacencySnapshot;
 use crate::attrs::DataValue;
 use crate::batch::StoreSnapshot;
@@ -53,9 +51,10 @@ impl fmt::Display for EdgeData {
 /// Node and edge indices stay valid across removals, which keeps cached
 /// positions and UI state aligned with the structure they were computed for.
 ///
-/// Every mutation takes a [`Context`] and announces the change through
-/// [`GraphChangeEvent`], so downstream stages such as layout and rendering can
-/// react without polling the structure.
+/// Every mutation announces the change through [`GraphChangeEvent`] into an
+/// internal event log, so downstream stages such as layout and rendering can
+/// react without polling the structure. Host adapters drain the log and
+/// forward it to their own reactive machinery.
 pub struct GraphStore {
     pub(crate) graph: StableGraph<NodeData, EdgeData, Directed>,
     pub(crate) node_attr_table: HashMap<NodeIndex, HashMap<String, DataValue>>,
@@ -70,6 +69,8 @@ pub struct GraphStore {
     pub(crate) history: Vec<StoreSnapshot>,
     pub(crate) future: Vec<StoreSnapshot>,
     pub(crate) batch_snapshot: Option<StoreSnapshot>,
+    /// Events announced since the last drain; see [`GraphStore::drain_events`].
+    pub(crate) events: Vec<GraphChangeEvent>,
     /// Visible adjacency captured on demand and dropped by structural edits.
     pub(crate) structure_index: RefCell<Option<Rc<AdjacencySnapshot>>>,
 }
@@ -90,6 +91,7 @@ impl GraphStore {
             history: Vec::new(),
             future: Vec::new(),
             batch_snapshot: None,
+            events: Vec::new(),
             structure_index: RefCell::new(None),
         }
     }
@@ -101,6 +103,15 @@ impl GraphStore {
     /// workspace independent of the concrete graph type.
     pub fn graph(&self) -> &StableGraph<NodeData, EdgeData, Directed> {
         &self.graph
+    }
+
+    /// Takes every announced event since the last drain.
+    ///
+    /// Host adapters call this after mutating the store and forward the
+    /// events to their own reactive machinery (gpui emit/notify, an immediate
+    /// mode frame reconciliation, or a plain log).
+    pub fn drain_events(&mut self) -> std::vec::Drain<'_, GraphChangeEvent> {
+        self.events.drain(..)
     }
 
     /// Identifiers of every node currently in the graph.
@@ -182,13 +193,13 @@ impl GraphStore {
         )
     }
 
-    pub fn add_node(&mut self, cx: &mut Context<Self>, label: impl Into<String>) -> NodeIndex {
+    pub fn add_node(&mut self, label: impl Into<String>) -> NodeIndex {
         self.before_mutation();
         let node = self.graph.add_node(NodeData {
             label: label.into(),
         });
         self.invalidate_structure();
-        self.announce(cx, GraphChangeEvent::NodeAdded(node));
+        self.announce(GraphChangeEvent::NodeAdded(node));
         node
     }
 
@@ -197,7 +208,7 @@ impl GraphStore {
     /// Incident edges report removal before the node does, so subscribers
     /// never observe an edge pointing at a missing endpoint and no attribute
     /// or class table keeps a dangling entry.
-    pub fn remove_node(&mut self, cx: &mut Context<Self>, node: NodeIndex) -> Option<NodeData> {
+    pub fn remove_node(&mut self, node: NodeIndex) -> Option<NodeData> {
         self.graph.node_weight(node)?;
         let incident: Vec<EdgeIndex> = self
             .graph
@@ -224,28 +235,22 @@ impl GraphStore {
             self.detach_compound(node);
             self.invalidate_structure();
             for edge in incident {
-                self.announce(cx, GraphChangeEvent::EdgeRemoved(edge));
+                self.announce(GraphChangeEvent::EdgeRemoved(edge));
             }
-            self.announce(cx, GraphChangeEvent::NodeRemoved(node));
+            self.announce(GraphChangeEvent::NodeRemoved(node));
         }
         removed
     }
 
-    pub fn add_edge(
-        &mut self,
-        cx: &mut Context<Self>,
-        source: NodeIndex,
-        target: NodeIndex,
-        weight: f32,
-    ) -> EdgeIndex {
+    pub fn add_edge(&mut self, source: NodeIndex, target: NodeIndex, weight: f32) -> EdgeIndex {
         self.before_mutation();
         let edge = self.graph.add_edge(source, target, EdgeData { weight });
         self.invalidate_structure();
-        self.announce(cx, GraphChangeEvent::EdgeAdded(edge));
+        self.announce(GraphChangeEvent::EdgeAdded(edge));
         edge
     }
 
-    pub fn remove_edge(&mut self, cx: &mut Context<Self>, edge: EdgeIndex) -> Option<EdgeData> {
+    pub fn remove_edge(&mut self, edge: EdgeIndex) -> Option<EdgeData> {
         self.graph.edge_weight(edge)?;
         self.before_mutation();
         let removed = self.graph.remove_edge(edge);
@@ -253,7 +258,7 @@ impl GraphStore {
             self.drop_edge_attrs(edge);
             self.drop_edge_classes(edge);
             self.invalidate_structure();
-            self.announce(cx, GraphChangeEvent::EdgeRemoved(edge));
+            self.announce(GraphChangeEvent::EdgeRemoved(edge));
         }
         removed
     }
@@ -266,7 +271,6 @@ impl GraphStore {
     /// endpoints report no change.
     pub fn reconnect_edge(
         &mut self,
-        cx: &mut Context<Self>,
         edge: EdgeIndex,
         new_source: NodeIndex,
         new_target: NodeIndex,
@@ -298,17 +302,12 @@ impl GraphStore {
             self.edge_class_table.insert(fresh, classes);
         }
         self.invalidate_structure();
-        self.announce(cx, GraphChangeEvent::EdgeEndpointsChanged(fresh));
+        self.announce(GraphChangeEvent::EdgeEndpointsChanged(fresh));
         Some(fresh)
     }
 
     /// Renames `node`; false when the node is missing.
-    pub fn set_node_label(
-        &mut self,
-        cx: &mut Context<Self>,
-        node: NodeIndex,
-        label: impl Into<String>,
-    ) -> bool {
+    pub fn set_node_label(&mut self, node: NodeIndex, label: impl Into<String>) -> bool {
         let label = label.into();
         let Some(current) = self.graph.node_weight(node) else {
             return false;
@@ -320,17 +319,12 @@ impl GraphStore {
         if let Some(data) = self.graph.node_weight_mut(node) {
             data.label = label;
         }
-        self.announce(cx, GraphChangeEvent::NodeDataChanged(node));
+        self.announce(GraphChangeEvent::NodeDataChanged(node));
         true
     }
 
     /// Reweights `edge`; rejects missing edges and non-finite weights.
-    pub fn set_edge_weight(
-        &mut self,
-        cx: &mut Context<Self>,
-        edge: EdgeIndex,
-        weight: f32,
-    ) -> bool {
+    pub fn set_edge_weight(&mut self, edge: EdgeIndex, weight: f32) -> bool {
         if !weight.is_finite() || self.graph.edge_weight(edge).is_none() {
             return false;
         }
@@ -338,7 +332,7 @@ impl GraphStore {
         if let Some(data) = self.graph.edge_weight_mut(edge) {
             data.weight = weight;
         }
-        self.announce(cx, GraphChangeEvent::EdgeDataChanged(edge));
+        self.announce(GraphChangeEvent::EdgeDataChanged(edge));
         true
     }
 
@@ -353,7 +347,7 @@ impl GraphStore {
     /// a semantic reset where every index is invalidated together, so the
     /// one-off compaction is safe here; incremental removals never shrink
     /// because stable indices must keep their tombstone slots.
-    pub fn clear(&mut self, cx: &mut Context<Self>) {
+    pub fn clear(&mut self) {
         self.before_mutation();
         self.graph.clear();
         self.graph.shrink_to_fit();
@@ -361,7 +355,7 @@ impl GraphStore {
         self.clear_class_tables();
         self.clear_compound();
         self.invalidate_structure();
-        self.announce(cx, GraphChangeEvent::StructureReset);
+        self.announce(GraphChangeEvent::StructureReset);
     }
 }
 

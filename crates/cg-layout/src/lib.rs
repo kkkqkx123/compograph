@@ -1,11 +1,14 @@
 //! Graph layout engines.
+//!
+//! This crate is part of the framework-agnostic kernel: it holds no UI
+//! framework dependency. The gpui-side reactive executor (`LayoutDriver`)
+//! lives in `compograph-host-gpui`.
 
 pub mod anim;
 pub mod breadthfirst;
 pub mod circle;
 pub mod compound;
 pub mod concentric;
-pub mod driver;
 pub mod engine;
 pub mod force;
 pub mod grid;
@@ -28,7 +31,6 @@ pub use compound::{
     separate_groups_with, snap_containers, snap_containers_with,
 };
 pub use concentric::{ConcentricLayout, ConcentricOptions, ConcentricScoring};
-pub use driver::{LayoutDriver, LayoutProgress, SYNC_LAYOUT_NODE_LIMIT};
 pub use engine::{CommonOptions, LayoutEngine, SortKey};
 pub use force::{ForceLayout, ForceOptions, ForceSimulation, boxes_overlap, has_overlaps};
 pub use grid::{GridLayout, GridOptions};

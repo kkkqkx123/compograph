@@ -30,8 +30,7 @@ pub struct SyncReport {
 /// or edge sets differ, the store clears and rebuilds instead. Both paths
 /// broadcast exactly once through the store batching.
 pub fn sync_document(
-    store: &mut GraphStore,
-    cx: &mut gpui::Context<GraphStore>,
+    store: &mut GraphStore,
     document: &GraphDocument,
     positions: &mut Positions,
 ) -> Result<SyncReport, IoError> {
@@ -41,9 +40,9 @@ pub fn sync_document(
     let mut wanted: Vec<usize> = document.nodes.iter().map(|entry| entry.id).collect();
     wanted.sort_unstable();
     if current == wanted && edge_sets_match(store, document) {
-        Ok(update_in_place(store, cx, document, positions))
+        Ok(update_in_place(store, document, positions))
     } else {
-        Ok(replace_all(store, cx, document, positions))
+        Ok(replace_all(store, document, positions))
     }
 }
 
@@ -65,8 +64,7 @@ fn edge_sets_match(store: &GraphStore, document: &GraphDocument) -> bool {
 }
 
 fn update_in_place(
-    store: &mut GraphStore,
-    cx: &mut gpui::Context<GraphStore>,
+    store: &mut GraphStore,
     document: &GraphDocument,
     positions: &mut Positions,
 ) -> SyncReport {
@@ -74,14 +72,14 @@ fn update_in_place(
     let mut updated = 0usize;
     for entry in &document.nodes {
         let node = NodeIndex::new(entry.id);
-        store.set_node_label(cx, node, entry.label.clone());
-        sync_node_tables(store, cx, node, entry);
+        store.set_node_label(node, entry.label.clone());
+        sync_node_tables(store, node, entry);
         if let Some(parent) = entry.parent {
-            let _ = store.set_parent(cx, node, Some(NodeIndex::new(parent)));
+            let _ = store.set_parent(node, Some(NodeIndex::new(parent)));
         } else {
-            let _ = store.set_parent(cx, node, None);
+            let _ = store.set_parent(node, None);
         }
-        store.set_collapsed(cx, node, entry.collapsed);
+        store.set_collapsed(node, entry.collapsed);
         if let Some(position) = entry.position {
             positions.insert(
                 node,
@@ -104,12 +102,12 @@ fn update_in_place(
     let mut wanted: Vec<&crate::io::EdgeEntry> = document.edges.iter().collect();
     wanted.sort_by_key(|entry| (entry.source, entry.target));
     for ((_, _, edge), entry) in current.into_iter().zip(wanted) {
-        store.set_edge_weight(cx, edge, entry.weight);
-        sync_edge_tables(store, cx, edge, entry);
+        store.set_edge_weight(edge, entry.weight);
+        sync_edge_tables(store, edge, entry);
     }
     let wanted_ids: BTreeSet<usize> = document.nodes.iter().map(|entry| entry.id).collect();
     positions.retain(|node, _| wanted_ids.contains(&node.index()));
-    store.end_batch(cx);
+    store.end_batch();
     SyncReport {
         added: 0,
         updated,
@@ -119,21 +117,20 @@ fn update_in_place(
 }
 
 fn replace_all(
-    store: &mut GraphStore,
-    cx: &mut gpui::Context<GraphStore>,
+    store: &mut GraphStore,
     document: &GraphDocument,
     positions: &mut Positions,
 ) -> SyncReport {
     let removed = store.node_count();
     store.begin_batch();
-    store.clear(cx);
+    store.clear();
     let mut order: Vec<&crate::io::NodeEntry> = document.nodes.iter().collect();
     order.sort_by_key(|entry| entry.id);
     let mut id_map: HashMap<usize, NodeIndex> = HashMap::new();
     for entry in &order {
-        let node = store.add_node(cx, entry.label.clone());
+        let node = store.add_node(entry.label.clone());
         id_map.insert(entry.id, node);
-        sync_node_tables(store, cx, node, entry);
+        sync_node_tables(store, node, entry);
     }
     for entry in &order {
         let Some(node) = id_map.get(&entry.id).copied() else {
@@ -142,14 +139,14 @@ fn replace_all(
         if let Some(parent) = entry.parent
             && let Some(parent_node) = id_map.get(&parent).copied()
         {
-            let _ = store.set_parent(cx, node, Some(parent_node));
+            let _ = store.set_parent(node, Some(parent_node));
         }
     }
     for entry in &order {
         if entry.collapsed
             && let Some(node) = id_map.get(&entry.id).copied()
         {
-            store.set_collapsed(cx, node, true);
+            store.set_collapsed(node, true);
         }
     }
     let mut edges = document.edges.clone();
@@ -161,8 +158,8 @@ fn replace_all(
         ) else {
             continue;
         };
-        let edge = store.add_edge(cx, source, target, entry.weight);
-        sync_edge_tables(store, cx, edge, entry);
+        let edge = store.add_edge(source, target, entry.weight);
+        sync_edge_tables(store, edge, entry);
     }
     let mut fresh = Positions::new();
     for entry in &order {
@@ -173,7 +170,7 @@ fn replace_all(
         }
     }
     *positions = fresh;
-    store.end_batch(cx);
+    store.end_batch();
     SyncReport {
         added: order.len(),
         updated: 0,
@@ -183,8 +180,7 @@ fn replace_all(
 }
 
 fn sync_node_tables(
-    store: &mut GraphStore,
-    cx: &mut gpui::Context<GraphStore>,
+    store: &mut GraphStore,
     node: NodeIndex,
     entry: &crate::io::NodeEntry,
 ) {
@@ -195,11 +191,11 @@ fn sync_node_tables(
         .cloned()
         .collect();
     for key in stale {
-        store.remove_node_attr(cx, node, &key);
+        store.remove_node_attr(node, &key);
     }
     for (key, value) in &entry.attrs {
         if valid_attr_key(key) {
-            store.set_node_attr(cx, node, key.clone(), value.clone());
+            store.set_node_attr(node, key.clone(), value.clone());
         }
     }
     let stale_classes: Vec<String> = store
@@ -208,18 +204,17 @@ fn sync_node_tables(
         .filter(|name| !entry.classes.contains(name))
         .collect();
     for name in stale_classes {
-        store.remove_node_class(cx, node, &name);
+        store.remove_node_class(node, &name);
     }
     for name in &entry.classes {
         if valid_class_name(name) {
-            store.add_node_class(cx, node, name.clone());
+            store.add_node_class(node, name.clone());
         }
     }
 }
 
 fn sync_edge_tables(
-    store: &mut GraphStore,
-    cx: &mut gpui::Context<GraphStore>,
+    store: &mut GraphStore,
     edge: petgraph::stable_graph::EdgeIndex,
     entry: &crate::io::EdgeEntry,
 ) {
@@ -230,11 +225,11 @@ fn sync_edge_tables(
         .cloned()
         .collect();
     for key in stale {
-        store.remove_edge_attr(cx, edge, &key);
+        store.remove_edge_attr(edge, &key);
     }
     for (key, value) in &entry.attrs {
         if valid_attr_key(key) {
-            store.set_edge_attr(cx, edge, key.clone(), value.clone());
+            store.set_edge_attr(edge, key.clone(), value.clone());
         }
     }
     let stale_classes: Vec<String> = store
@@ -243,11 +238,11 @@ fn sync_edge_tables(
         .filter(|name| !entry.classes.contains(name))
         .collect();
     for name in stale_classes {
-        store.remove_edge_class(cx, edge, &name);
+        store.remove_edge_class(edge, &name);
     }
     for name in &entry.classes {
         if valid_class_name(name) {
-            store.add_edge_class(cx, edge, name.clone());
+            store.add_edge_class(edge, name.clone());
         }
     }
 }

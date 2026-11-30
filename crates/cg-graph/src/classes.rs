@@ -41,8 +41,7 @@ impl GraphStore {
 
     /// Adds one class to `node`; false for illegal names or missing nodes.
     pub fn add_node_class(
-        &mut self,
-        cx: &mut gpui::Context<Self>,
+        &mut self,
         node: NodeIndex,
         class: impl Into<String>,
     ) -> bool {
@@ -59,14 +58,13 @@ impl GraphStore {
         }
         self.before_mutation();
         self.node_class_table.entry(node).or_default().insert(class);
-        self.announce(cx, GraphChangeEvent::NodeClassChanged(node));
+        self.announce(GraphChangeEvent::NodeClassChanged(node));
         true
     }
 
     /// Removes one class from `node`; false when absent.
     pub fn remove_node_class(
-        &mut self,
-        cx: &mut gpui::Context<Self>,
+        &mut self,
         node: NodeIndex,
         class: &str,
     ) -> bool {
@@ -83,7 +81,7 @@ impl GraphStore {
             .get_mut(&node)
             .is_some_and(|set| set.remove(class));
         if removed {
-            self.announce(cx, GraphChangeEvent::NodeClassChanged(node));
+            self.announce(GraphChangeEvent::NodeClassChanged(node));
         }
         removed
     }
@@ -141,8 +139,7 @@ impl GraphStore {
 
     /// Adds one class to `edge`; false for illegal names or missing edges.
     pub fn add_edge_class(
-        &mut self,
-        cx: &mut gpui::Context<Self>,
+        &mut self,
         edge: EdgeIndex,
         class: impl Into<String>,
     ) -> bool {
@@ -159,14 +156,13 @@ impl GraphStore {
         }
         self.before_mutation();
         self.edge_class_table.entry(edge).or_default().insert(class);
-        self.announce(cx, GraphChangeEvent::EdgeClassChanged(edge));
+        self.announce(GraphChangeEvent::EdgeClassChanged(edge));
         true
     }
 
     /// Removes one class from `edge`; false when absent.
     pub fn remove_edge_class(
-        &mut self,
-        cx: &mut gpui::Context<Self>,
+        &mut self,
         edge: EdgeIndex,
         class: &str,
     ) -> bool {
@@ -183,7 +179,7 @@ impl GraphStore {
             .get_mut(&edge)
             .is_some_and(|set| set.remove(class));
         if removed {
-            self.announce(cx, GraphChangeEvent::EdgeClassChanged(edge));
+            self.announce(GraphChangeEvent::EdgeClassChanged(edge));
         }
         removed
     }

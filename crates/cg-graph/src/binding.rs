@@ -1,12 +1,12 @@
-//! Subscription helpers that keep downstream stages in sync with the graph.
+//! Pure change-relevance rules shared by every host adapter.
 //!
 //! Consumers that only care about a subset of mutations express that as a
 //! [`ChangeFilter`] instead of matching on every variant at each call site.
-
-use gpui::{Context, Entity, Subscription};
+//! The filter is a plain value with no host dependency, so gpui and other
+//! host adapters reuse the same semantics over their own subscription
+//! mechanisms.
 
 use crate::events::GraphChangeEvent;
-use crate::store::GraphStore;
 
 /// Predicate deciding whether a graph change is relevant to one consumer.
 ///
@@ -86,28 +86,6 @@ impl ChangeFilter {
             GraphChangeEvent::BatchCommitted => true,
         }
     }
-}
-
-/// Subscribe `T` to graph mutations accepted by `filter`.
-///
-/// The callback receives the application handle alongside the event, because
-/// reacting usually means reading other entities that the event refers to.
-/// The returned handle must be retained by the subscriber; dropping it cancels
-/// the subscription. Events rejected by the filter never invoke `on_change`.
-pub fn subscribe_graph<T>(
-    cx: &mut Context<T>,
-    store: &Entity<GraphStore>,
-    filter: ChangeFilter,
-    mut on_change: impl FnMut(&mut T, &GraphChangeEvent, &mut gpui::App) + 'static,
-) -> Subscription
-where
-    T: 'static,
-{
-    cx.subscribe(store, move |this, _store, event, cx| {
-        if filter.accepts(event) {
-            on_change(this, event, cx);
-        }
-    })
 }
 
 #[cfg(test)]

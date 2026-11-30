@@ -2,11 +2,14 @@
 //!
 //! Event delivery is deferred: gpui queues emitted events and dispatches them
 //! when the outermost update finishes. Mutations and assertions therefore
-//! live in separate updates so the queue drains in between.
+//! live in separate updates so the queue drains in between. Mutations run
+//! through `update_graph`, which drains the store's internal event log and
+//! re-emits it through the hub.
 
 use compograph_graph::{
-    ChangeFilter, GraphDocument, GraphStore, GraphView, Positions, subscribe_graph, sync_document,
+    ChangeFilter, GraphDocument, GraphStore, GraphView, Positions, sync_document,
 };
+use compograph_host_gpui::{GraphHub, subscribe_graph, update_graph};
 use gpui::{App, AppContext, Context, Entity, Subscription, TestAppContext};
 
 struct SequenceRecorder {
@@ -35,8 +38,8 @@ fn event_name(event: &compograph_graph::GraphChangeEvent) -> String {
 }
 
 impl SequenceRecorder {
-    fn new(cx: &mut Context<Self>, store: &Entity<GraphStore>) -> Self {
-        let subscription = subscribe_graph(cx, store, ChangeFilter::ALL, |this, event, _cx| {
+    fn new(cx: &mut Context<Self>, hub: &Entity<GraphHub>) -> Self {
+        let subscription = subscribe_graph(cx, hub, ChangeFilter::ALL, |this, event, _cx| {
             this.seen.push(event_name(event));
         });
         Self {
@@ -46,11 +49,17 @@ impl SequenceRecorder {
     }
 }
 
-fn setup(cx: &mut TestAppContext) -> (Entity<GraphStore>, Entity<SequenceRecorder>) {
-    let store = cx.update(|cx: &mut App| cx.new(|_| GraphStore::new()));
-    let watched = store.clone();
+fn setup(
+    cx: &mut TestAppContext,
+) -> (Entity<GraphStore>, Entity<GraphHub>, Entity<SequenceRecorder>) {
+    let (store, hub) = cx.update(|cx: &mut App| {
+        let store = cx.new(|_| GraphStore::new());
+        let hub = cx.new(|_| GraphHub);
+        (store, hub)
+    });
+    let watched = hub.clone();
     let recorder = cx.update(|cx: &mut App| cx.new(|cx| SequenceRecorder::new(cx, &watched)));
-    (store, recorder)
+    (store, hub, recorder)
 }
 
 fn seen(cx: &mut TestAppContext, recorder: &Entity<SequenceRecorder>) -> Vec<String> {
@@ -59,17 +68,17 @@ fn seen(cx: &mut TestAppContext, recorder: &Entity<SequenceRecorder>) -> Vec<Str
 
 #[gpui::test]
 fn nested_batches_broadcast_once(cx: &mut TestAppContext) {
-    let (store, recorder) = setup(cx);
+    let (store, hub, recorder) = setup(cx);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
+        update_graph(&store, &hub, cx, |graph| {
             graph.begin_batch();
-            graph.add_node(cx, "a");
+            graph.add_node("a");
             graph.begin_batch();
-            graph.add_node(cx, "b");
-            graph.end_batch(cx);
-            graph.add_node(cx, "c");
+            graph.add_node("b");
+            graph.end_batch();
+            graph.add_node("c");
             assert!(graph.in_batch());
-            graph.end_batch(cx);
+            graph.end_batch();
         });
     });
     assert_eq!(seen(cx, &recorder), vec!["batch".to_string()]);
@@ -78,11 +87,11 @@ fn nested_batches_broadcast_once(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn empty_batches_stay_silent(cx: &mut TestAppContext) {
-    let (store, recorder) = setup(cx);
+    let (store, hub, recorder) = setup(cx);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
+        update_graph(&store, &hub, cx, |graph| {
             graph.begin_batch();
-            assert!(!graph.end_batch(cx));
+            assert!(!graph.end_batch());
         });
     });
     assert!(seen(cx, &recorder).is_empty());
@@ -90,16 +99,16 @@ fn empty_batches_stay_silent(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn node_removal_reports_edges_first_and_clears_tables(cx: &mut TestAppContext) {
-    let (store, recorder) = setup(cx);
+    let (store, hub, recorder) = setup(cx);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            let a = graph.add_node(cx, "a");
-            let b = graph.add_node(cx, "b");
-            let edge = graph.add_edge(cx, a, b, 1.0);
-            graph.set_edge_attr(cx, edge, "kind", compograph_graph::DataValue::Text("x".into()));
-            graph.add_edge_class(cx, edge, "fast");
-            graph.add_edge(cx, b, b, 2.0);
-            graph.remove_node(cx, a);
+        update_graph(&store, &hub, cx, |graph| {
+            let a = graph.add_node("a");
+            let b = graph.add_node("b");
+            let edge = graph.add_edge(a, b, 1.0);
+            graph.set_edge_attr(edge, "kind", compograph_graph::DataValue::Text("x".into()));
+            graph.add_edge_class(edge, "fast");
+            graph.add_edge(b, b, 2.0);
+            graph.remove_node(a);
         });
     });
     let sequence = seen(cx, &recorder);
@@ -127,24 +136,24 @@ fn node_removal_reports_edges_first_and_clears_tables(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn reconnect_moves_endpoints_without_add_or_remove(cx: &mut TestAppContext) {
-    let (store, recorder) = setup(cx);
+    let (store, hub, recorder) = setup(cx);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            let a = graph.add_node(cx, "a");
-            let b = graph.add_node(cx, "b");
-            let c = graph.add_node(cx, "c");
-            let edge = graph.add_edge(cx, a, b, 3.0);
-            graph.set_edge_attr(cx, edge, "kind", compograph_graph::DataValue::Text("x".into()));
-            let moved = graph.reconnect_edge(cx, edge, a, c).expect("reconnect works");
+        update_graph(&store, &hub, cx, |graph| {
+            let a = graph.add_node("a");
+            let b = graph.add_node("b");
+            let c = graph.add_node("c");
+            let edge = graph.add_edge(a, b, 3.0);
+            graph.set_edge_attr(edge, "kind", compograph_graph::DataValue::Text("x".into()));
+            let moved = graph.reconnect_edge(edge, a, c).expect("reconnect works");
             assert_eq!(graph.edge_endpoints(moved), Some((a, c)));
             assert_eq!(
                 graph.edge_attr(moved, "kind"),
                 Some(compograph_graph::DataValue::Text("x".into()))
             );
-            assert!(graph.reconnect_edge(cx, moved, a, c).is_none());
+            assert!(graph.reconnect_edge(moved, a, c).is_none());
             assert!(
                 graph
-                    .reconnect_edge(cx, moved, a, compograph_graph::NodeIndex::new(99))
+                    .reconnect_edge(moved, a, compograph_graph::NodeIndex::new(99))
                     .is_none()
             );
         });
@@ -165,18 +174,18 @@ fn reconnect_moves_endpoints_without_add_or_remove(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn payload_edits_announce_data_events(cx: &mut TestAppContext) {
-    let (store, recorder) = setup(cx);
+    let (store, hub, recorder) = setup(cx);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            let a = graph.add_node(cx, "a");
-            let b = graph.add_node(cx, "b");
-            let edge = graph.add_edge(cx, a, b, 1.0);
-            assert!(graph.set_node_label(cx, a, "alpha"));
-            assert!(!graph.set_node_label(cx, a, "alpha"));
-            assert!(!graph.set_node_label(cx, compograph_graph::NodeIndex::new(99), "x"));
-            assert!(graph.set_edge_weight(cx, edge, 2.5));
-            assert!(!graph.set_edge_weight(cx, edge, f32::NAN));
-            assert!(!graph.set_edge_weight(cx, compograph_graph::EdgeIndex::new(77), 1.0));
+        update_graph(&store, &hub, cx, |graph| {
+            let a = graph.add_node("a");
+            let b = graph.add_node("b");
+            let edge = graph.add_edge(a, b, 1.0);
+            assert!(graph.set_node_label(a, "alpha"));
+            assert!(!graph.set_node_label(a, "alpha"));
+            assert!(!graph.set_node_label(compograph_graph::NodeIndex::new(99), "x"));
+            assert!(graph.set_edge_weight(edge, 2.5));
+            assert!(!graph.set_edge_weight(edge, f32::NAN));
+            assert!(!graph.set_edge_weight(compograph_graph::EdgeIndex::new(77), 1.0));
         });
     });
     assert_eq!(
@@ -193,29 +202,29 @@ fn payload_edits_announce_data_events(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn undo_groups_batches_and_redo_reapplies(cx: &mut TestAppContext) {
-    let (store, recorder) = setup(cx);
+    let (store, hub, recorder) = setup(cx);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
+        update_graph(&store, &hub, cx, |graph| {
             assert!(!graph.can_undo());
-            assert!(!graph.undo(cx));
-            let a = graph.add_node(cx, "a");
-            graph.batch(cx, |graph, cx| {
-                graph.add_node(cx, "b");
-                graph.add_edge(cx, a, compograph_graph::NodeIndex::new(1), 1.0);
-                assert!(!graph.undo(cx));
+            assert!(!graph.undo());
+            let a = graph.add_node("a");
+            graph.batch(|graph| {
+                graph.add_node("b");
+                graph.add_edge(a, compograph_graph::NodeIndex::new(1), 1.0);
+                assert!(!graph.undo());
             });
             assert_eq!(graph.history_len(), 2);
-            assert!(graph.undo(cx));
+            assert!(graph.undo());
             assert_eq!(graph.node_count(), 1);
-            assert!(graph.redo(cx));
+            assert!(graph.redo());
             assert_eq!(graph.node_count(), 2);
             assert_eq!(graph.edge_count(), 1);
-            assert!(graph.undo(cx));
+            assert!(graph.undo());
             assert_eq!(graph.node_count(), 1);
-            assert!(graph.undo(cx));
+            assert!(graph.undo());
             assert_eq!(graph.node_count(), 0);
             assert!(!graph.can_undo());
-            assert!(graph.redo(cx));
+            assert!(graph.redo());
             assert_eq!(graph.node_count(), 1);
         });
     });
@@ -224,23 +233,21 @@ fn undo_groups_batches_and_redo_reapplies(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn sync_updates_in_place_and_replaces_on_reshape(cx: &mut TestAppContext) {
-    let (store, _) = setup(cx);
+    let (store, hub, _recorder) = setup(cx);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            let a = graph.add_node(cx, "a");
-            let b = graph.add_node(cx, "b");
-            graph.add_edge(cx, a, b, 1.0);
+        update_graph(&store, &hub, cx, |graph| {
+            let a = graph.add_node("a");
+            let b = graph.add_node("b");
+            graph.add_edge(a, b, 1.0);
         });
     });
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
+        store.update(cx, |graph, _cx| {
             let mut positions = Positions::new();
-            let mut document =
-                GraphDocument::collect_from_store(graph, &Positions::new());
+            let mut document = GraphDocument::collect_from_store(graph, &Positions::new());
             document.nodes[0].label = "alpha".to_string();
             document.nodes[0].position = Some([7.0, 8.0]);
-            let report = sync_document(graph, cx, &document, &mut positions)
-                .expect("in-place sync works");
+            let report = sync_document(graph, &document, &mut positions).expect("in-place sync works");
             assert!(!report.replaced);
             assert_eq!(report.updated, 2);
             assert_eq!(report.added, 0);
@@ -248,7 +255,7 @@ fn sync_updates_in_place_and_replaces_on_reshape(cx: &mut TestAppContext) {
         });
     });
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
+        store.update(cx, |graph, _cx| {
             let mut positions = Positions::new();
             let document = GraphDocument {
                 nodes: vec![
@@ -271,8 +278,7 @@ fn sync_updates_in_place_and_replaces_on_reshape(cx: &mut TestAppContext) {
                     ..Default::default()
                 }],
             };
-            let report =
-                sync_document(graph, cx, &document, &mut positions).expect("replace works");
+            let report = sync_document(graph, &document, &mut positions).expect("replace works");
             assert!(report.replaced);
             assert_eq!(report.added, 2);
             assert_eq!(report.removed, 2);
@@ -281,7 +287,7 @@ fn sync_updates_in_place_and_replaces_on_reshape(cx: &mut TestAppContext) {
         });
     });
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
+        store.update(cx, |graph, _cx| {
             let mut positions = Positions::new();
             let bad = GraphDocument {
                 nodes: vec![compograph_graph::NodeEntry {
@@ -296,7 +302,7 @@ fn sync_updates_in_place_and_replaces_on_reshape(cx: &mut TestAppContext) {
                     ..Default::default()
                 }],
             };
-            assert!(sync_document(graph, cx, &bad, &mut positions).is_err());
+            assert!(sync_document(graph, &bad, &mut positions).is_err());
             assert_eq!(graph.node_count(), 2);
         });
     });
@@ -304,32 +310,32 @@ fn sync_updates_in_place_and_replaces_on_reshape(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn compound_adjacency_follows_structure_changes(cx: &mut TestAppContext) {
-    let (store, _) = setup(cx);
+    let (store, hub, _recorder) = setup(cx);
     let (a, b, c) = cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            let a = graph.add_node(cx, "a");
-            let b = graph.add_node(cx, "b");
-            let c = graph.add_node(cx, "c");
-            graph.add_edge(cx, a, b, 1.0);
-            graph.add_edge(cx, b, c, 1.0);
+        update_graph(&store, &hub, cx, |graph| {
+            let a = graph.add_node("a");
+            let b = graph.add_node("b");
+            let c = graph.add_node("c");
+            graph.add_edge(a, b, 1.0);
+            graph.add_edge(b, c, 1.0);
             (a, b, c)
         })
     });
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
+        update_graph(&store, &hub, cx, |graph| {
             {
                 let view: &dyn GraphView = graph;
                 assert_eq!(view.neighbors(b), vec![a, c]);
                 assert_eq!(view.degree(b), 2);
             }
 
-            graph.set_parent(cx, c, Some(b)).expect("parent mounts");
+            graph.set_parent(c, Some(b)).expect("parent mounts");
             {
                 let view: &dyn GraphView = graph;
                 assert_eq!(view.neighbors(b), vec![a, c]);
             }
 
-            assert!(graph.set_collapsed(cx, b, true));
+            assert!(graph.set_collapsed(b, true));
             {
                 let view: &dyn GraphView = graph;
                 assert_eq!(view.neighbors(b), vec![a, b]);
@@ -339,20 +345,20 @@ fn compound_adjacency_follows_structure_changes(cx: &mut TestAppContext) {
                 assert_eq!(view.node_ids(), vec![a, b]);
             }
 
-            assert!(graph.undo(cx));
+            assert!(graph.undo());
             {
                 let view: &dyn GraphView = graph;
                 assert_eq!(view.neighbors(b), vec![a, c]);
                 assert_eq!(view.degree(b), 2);
             }
 
-            let d = graph.add_node(cx, "d");
-            let edge = graph.add_edge(cx, b, d, 1.0);
+            let d = graph.add_node("d");
+            let edge = graph.add_edge(b, d, 1.0);
             {
                 let view: &dyn GraphView = graph;
                 assert_eq!(view.neighbors(b), vec![a, c, d]);
             }
-            assert!(graph.remove_edge(cx, edge).is_some());
+            assert!(graph.remove_edge(edge).is_some());
             {
                 let view: &dyn GraphView = graph;
                 assert_eq!(view.neighbors(b), vec![a, c]);

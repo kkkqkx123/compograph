@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use compograph_graph::{
     GraphDocument, GraphView, NodeIndex, export_dot_document, sync_document,
 };
+use compograph_host_gpui::update_graph;
 use compograph_render::{ExportRequest, ExportScope, ExportSnapshot, encode_png, export_pixels};
 use gpui_kit::{App, Context, PathPromptOptions};
 
@@ -244,9 +245,9 @@ impl GraphWindow {
     /// restored positions at once, since imported coordinates are arbitrary.
     pub(crate) fn apply_document(&mut self, document: &GraphDocument, cx: &mut Context<Self>) -> bool {
         let mut positions = self.layout.read(cx).positions().clone();
-        let merged = self
-            .store
-            .update(cx, |graph, cx| sync_document(graph, cx, document, &mut positions));
+        let merged = update_graph(&self.store, &self.hub, cx, |graph| {
+            sync_document(graph, document, &mut positions)
+        });
         match merged {
             Ok(_) => {
                 // Frame the restored coordinates now: imported positions are

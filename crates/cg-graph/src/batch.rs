@@ -88,13 +88,12 @@ impl GraphStore {
     ///
     /// Deferred mutations only mark the batch dirty; the outermost
     /// [`GraphStore::end_batch`] announces once on their behalf.
-    pub(crate) fn announce(&mut self, cx: &mut gpui::Context<Self>, event: GraphChangeEvent) {
+    pub(crate) fn announce(&mut self, event: GraphChangeEvent) {
         if self.batch_depth > 0 {
             self.batch_dirty = true;
             return;
         }
-        cx.emit(event);
-        cx.notify();
+        self.events.push(event);
     }
 
     /// True while a batch started by [`GraphStore::begin_batch`] is open.
@@ -115,7 +114,7 @@ impl GraphStore {
     ///
     /// Returns true when a commit was broadcast. Empty batches record no
     /// history and stay silent.
-    pub fn end_batch(&mut self, cx: &mut gpui::Context<Self>) -> bool {
+    pub fn end_batch(&mut self) -> bool {
         if self.batch_depth == 0 {
             return false;
         }
@@ -134,8 +133,7 @@ impl GraphStore {
             }
         }
         if dirty {
-            cx.emit(GraphChangeEvent::BatchCommitted);
-            cx.notify();
+            self.events.push(GraphChangeEvent::BatchCommitted);
             true
         } else {
             false
@@ -143,14 +141,10 @@ impl GraphStore {
     }
 
     /// Runs `body` inside a batch, broadcasting at most once.
-    pub fn batch(
-        &mut self,
-        cx: &mut gpui::Context<Self>,
-        body: impl FnOnce(&mut Self, &mut gpui::Context<Self>),
-    ) {
+    pub fn batch(&mut self, body: impl FnOnce(&mut Self)) {
         self.begin_batch();
-        body(self, cx);
-        self.end_batch(cx);
+        body(self);
+        self.end_batch();
     }
 
     /// Number of undoable steps currently stored.
@@ -173,7 +167,7 @@ impl GraphStore {
     /// Positions live outside the store and are not restored; downstream
     /// stages re-derive them from the restored structure. Refused inside an
     /// open batch so a batch always undoes as one step after it closes.
-    pub fn undo(&mut self, cx: &mut gpui::Context<Self>) -> bool {
+    pub fn undo(&mut self) -> bool {
         if self.batch_depth > 0 {
             return false;
         }
@@ -182,13 +176,12 @@ impl GraphStore {
         };
         self.future.push(self.snapshot());
         self.restore(previous);
-        cx.emit(GraphChangeEvent::BatchCommitted);
-        cx.notify();
+        self.events.push(GraphChangeEvent::BatchCommitted);
         true
     }
 
     /// Reapplies the latest undone state.
-    pub fn redo(&mut self, cx: &mut gpui::Context<Self>) -> bool {
+    pub fn redo(&mut self) -> bool {
         if self.batch_depth > 0 {
             return false;
         }
@@ -200,8 +193,7 @@ impl GraphStore {
             self.history.remove(0);
         }
         self.restore(next);
-        cx.emit(GraphChangeEvent::BatchCommitted);
-        cx.notify();
+        self.events.push(GraphChangeEvent::BatchCommitted);
         true
     }
 }

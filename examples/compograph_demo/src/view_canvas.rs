@@ -5,12 +5,14 @@
 //! selection module; it never runs algorithms or touches dialogs.
 
 use compograph_graph::GraphView;
+use compograph_host_gpui::update_graph;
 use compograph_interact::{
     NODE_HALF_EXTENT, apply_point_select, can_begin_drag, can_grab_node, compound_toggle_target,
     drag_position, hover_node_shaped, press_hit_compound, press_hit_shaped,
     should_clear_on_blank, wheel_zoom_factor,
 };
-use compograph_render::{DetailLevel, graph_view};
+use compograph_host_gpui::graph_view;
+use compograph_render::DetailLevel;
 use gpui_kit::{
     App, Context, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, ParentElement, ScrollDelta, ScrollEvent, Styled, Window,
@@ -116,12 +118,11 @@ impl GraphWindow {
                                 compound_toggle_target(store, node)
                             };
                             if toggleable && click_count >= 2 {
-                                let store_entity = this.store.clone();
-                                this.store.update(cx, |graph, cx| {
+                                let hub = this.hub.clone();
+                                update_graph(&this.store, &hub, cx, |graph| {
                                     let collapsed = graph.is_collapsed(node);
-                                    graph.set_collapsed(cx, node, !collapsed);
+                                    graph.set_collapsed(node, !collapsed);
                                 });
-                                let _ = store_entity;
                                 this.selection.select(node);
                                 this.rubber.cancel();
                                 this.rebuild_bypass();

@@ -16,41 +16,17 @@ mod view_sidebar;
 mod view_status;
 mod view_toolbar;
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::OnceLock;
-use std::time::Instant;
-
 use app_state::GraphWindow;
 use gpui_kit::{
     AppContext, Bounds, Context, IntoElement, ParentElement, Render, Styled, Window, WindowBounds,
     WindowOptions, div, px, size,
 };
 
-/// Smoke-run configuration, set in `main` when `--smoke-frames` is passed.
-struct SmokeRun {
-    frames: usize,
-    start: Instant,
-}
-static SMOKE: OnceLock<SmokeRun> = OnceLock::new();
-static SMOKE_FRAMES_DONE: AtomicUsize = AtomicUsize::new(0);
-
 impl Render for GraphWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let frame = self.prepare_frame(window, cx);
         // One full frame pipeline has run; count it in smoke mode.
-        if let Some(smoke) = SMOKE.get() {
-            let done = SMOKE_FRAMES_DONE.fetch_add(1, Ordering::SeqCst) + 1;
-            if done == smoke.frames {
-                let elapsed = smoke.start.elapsed();
-                println!(
-                    "smoke: {} frames in {:.2?} (avg {:.2?}/frame)",
-                    smoke.frames,
-                    elapsed,
-                    elapsed / smoke.frames as u32
-                );
-                cx.quit();
-            }
-        }
+        self.smoke_frame_tick(cx);
         div()
             .size_full()
             .flex()
@@ -87,10 +63,7 @@ fn main() {
         }
     }
     if let Some(frames) = smoke_frames {
-        let _ = SMOKE.set(SmokeRun {
-            frames,
-            start: Instant::now(),
-        });
+        GraphWindow::smoke_run_start(frames);
     }
 
     gpui_kit::application().run(|cx| {

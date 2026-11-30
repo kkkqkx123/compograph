@@ -2,8 +2,6 @@
 
 use petgraph::stable_graph::{EdgeIndex, NodeIndex};
 
-use crate::store::GraphStore;
-
 /// Describes a single structural mutation of the graph store.
 ///
 /// Layout and rendering layers subscribe to these events to decide which
@@ -28,5 +26,3 @@ pub enum GraphChangeEvent {
     StructureReset,
     BatchCommitted,
 }
-
-impl gpui::EventEmitter<GraphChangeEvent> for GraphStore {}

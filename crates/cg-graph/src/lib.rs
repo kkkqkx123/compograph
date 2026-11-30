@@ -40,7 +40,7 @@ pub use algo::{
 };
 pub use attrs::{DataValue, valid_attr_key};
 pub use batch::MAX_HISTORY;
-pub use binding::{ChangeFilter, subscribe_graph};
+pub use binding::ChangeFilter;
 pub use centrality::{
     betweenness_centrality, closeness_centrality, degree_centrality, node_order, rank_nodes,
     weighted_degree_centrality,

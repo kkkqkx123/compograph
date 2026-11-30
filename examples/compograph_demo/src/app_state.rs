@@ -7,16 +7,19 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::OnceLock;
+use std::time::Instant;
 
 use compograph_graph::{
-    ChangeFilter, ClusterMetric, GraphChangeEvent, GraphStore, Linkage, NodeIndex, subscribe_graph,
+    ChangeFilter, ClusterMetric, GraphChangeEvent, GraphStore, Linkage, NodeIndex,
 };
+use compograph_host_gpui::{GraphHub, LayoutDriver, subscribe_graph, subscribe_repaint, update_graph};
 use compograph_interact::{BoxSelectState, DragState, InteractLocks, SelectMode, SelectionState};
-use compograph_layout::{LayoutDriver, LayoutRegistry};
+use compograph_layout::LayoutRegistry;
 use compograph_render::{
     BypassStore, Camera, DetailLevel, EdgeMapper, EdgeStylePatch, FrameMetrics, ImageCache,
     LodParams, NodeStylePatch, RetainedCache, SpatialIndex, StyleMapper, StyleSheet,
-    subscribe_repaint,
 };
 use compograph_types::{Point2, Vec2};
 use gpui_kit::{AppContext, Context, Entity, FocusHandle, Subscription, Task};
@@ -110,6 +113,8 @@ pub(crate) fn working_directory() -> PathBuf {
 /// Root view that owns the graph state and draws the canvas.
 pub(crate) struct GraphWindow {
     pub(crate) store: Entity<GraphStore>,
+    /// Subscription point the adapter emits drained store events through.
+    pub(crate) hub: Entity<GraphHub>,
     pub(crate) layout: Entity<LayoutDriver>,
     /// Kept alive so structural edits keep repainting the window.
     pub(crate) _refresh: Subscription,
@@ -179,24 +184,25 @@ pub(crate) struct GraphWindow {
 impl GraphWindow {
     pub(crate) fn new(cx: &mut Context<Self>) -> Self {
         let store = cx.new(|_| GraphStore::new());
-        // Seed the demo scene. Each mutation broadcasts through the store, and
-        // the layout driver reacts on its own subscription.
-        store.update(cx, |graph, cx| {
+        let hub = cx.new(|_| GraphHub);
+        // Seed the demo scene. Each mutation lands in the store's event log,
+        // and update_graph forwards it through the hub for the layout driver.
+        update_graph(&store, &hub, cx, |graph| {
             for ordinal in 0..DEMO_NODE_COUNT {
-                graph.add_node(cx, format!("n{ordinal}"));
+                graph.add_node(format!("n{ordinal}"));
             }
             let node_ids: Vec<_> = graph.node_ids().collect();
             for pair in node_ids.windows(2) {
-                graph.add_edge(cx, pair[0], pair[1], 1.0);
+                graph.add_edge(pair[0], pair[1], 1.0);
             }
         });
         let layouts = LayoutRegistry::with_defaults().names();
         let first = layouts.first().copied().unwrap_or("force");
         let engine = LayoutRegistry::engine_for(first).expect("default layout is registered");
-        let layout = cx.new(|cx| LayoutDriver::new(cx, &store, engine));
+        let layout = cx.new(|cx| LayoutDriver::new(cx, &store, &hub, engine));
         // Structural edits repaint the window directly, independently of the
         // position changes the layout driver reports.
-        let refresh = subscribe_repaint(cx, &store);
+        let refresh = subscribe_repaint(cx, &hub, &store);
         // Structural edits also invalidate the retained paint cache, so a
         // later topology change can never reuse plans from before the edit.
         // The counter is the structure generation: every accepted mutation
@@ -204,7 +210,7 @@ impl GraphWindow {
         let structure_mark =
             subscribe_graph(
                 cx,
-                &store,
+                &hub,
                 ChangeFilter::ALL,
                 |this, event, _cx| match event {
                     GraphChangeEvent::NodeAttrChanged(_)
@@ -225,6 +231,7 @@ impl GraphWindow {
         });
         let view = Self {
             store,
+            hub,
             layout,
             _refresh: refresh,
             _structure_mark: structure_mark,
@@ -315,5 +322,42 @@ impl GraphWindow {
         self.fit_on_settle = true;
         self.menu_open = false;
         cx.notify();
+    }
+}
+
+/// Smoke-run configuration, set in `main` when `--smoke-frames` is passed.
+pub(crate) struct SmokeRun {
+    frames: usize,
+    start: Instant,
+}
+
+static SMOKE: OnceLock<SmokeRun> = OnceLock::new();
+static SMOKE_FRAMES_DONE: AtomicUsize = AtomicUsize::new(0);
+
+impl GraphWindow {
+    /// Arms the smoke counter for a run of `frames` rendered frames.
+    pub(crate) fn smoke_run_start(frames: usize) {
+        let _ = SMOKE.set(SmokeRun {
+            frames,
+            start: Instant::now(),
+        });
+    }
+
+    /// Counts one full frame pipeline in smoke mode and quits when done.
+    pub(crate) fn smoke_frame_tick(&self, cx: &mut Context<Self>) {
+        let Some(smoke) = SMOKE.get() else {
+            return;
+        };
+        let done = SMOKE_FRAMES_DONE.fetch_add(1, Ordering::SeqCst) + 1;
+        if done == smoke.frames {
+            let elapsed = smoke.start.elapsed();
+            println!(
+                "smoke: {} frames in {:.2?} (avg {:.2?}/frame)",
+                smoke.frames,
+                elapsed,
+                elapsed / smoke.frames as u32
+            );
+            cx.quit();
+        }
     }
 }

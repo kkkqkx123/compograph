@@ -1,14 +1,9 @@
-//! End-to-end checks that a graph edit reaches the layout through the event
-//! subscription, exercising the same wiring the application uses.
-//!
-//! Event delivery is deferred: gpui queues emitted events and dispatches them
-//! when the outermost update finishes. Each step below therefore performs its
-//! mutation and its assertion in separate updates, so the queue drains in
-//! between and the assertions observe a settled state.
+//! Event-flow checks over the gpui adapter: mutations reach the layout
+//! driver through the hub, in the order the kernel announced them.
 
-use compograph_graph::{ChangeFilter, GraphStore, Positions, subscribe_graph};
+use compograph_graph::{ChangeFilter, GraphStore, Positions};
+use compograph_host_gpui::{GraphHub, LayoutDriver, subscribe_graph, update_graph};
 use compograph_layout::anim::Easing;
-use compograph_layout::driver::LayoutDriver;
 use compograph_layout::random::RandomLayout;
 use compograph_layout::reaction::{LayoutWork, work_for};
 use compograph_types::Point2;
@@ -22,8 +17,8 @@ struct EventRecorder {
 }
 
 impl EventRecorder {
-    fn new(cx: &mut Context<Self>, store: &Entity<GraphStore>) -> Self {
-        let subscription = subscribe_graph(cx, store, ChangeFilter::ALL, |this, event, _cx| {
+    fn new(cx: &mut Context<Self>, hub: &Entity<GraphHub>) -> Self {
+        let subscription = subscribe_graph(cx, hub, ChangeFilter::ALL, |this, event, _cx| {
             this.seen.push(work_for(event));
         });
         Self {
@@ -35,10 +30,8 @@ impl EventRecorder {
 
 #[gpui::test]
 fn node_addition_reaches_the_layout_driver(cx: &mut TestAppContext) {
-    let store = cx.update(|cx: &mut App| cx.new(|_| GraphStore::new()));
-    let layout = cx.update(|cx: &mut App| {
-        cx.new(|cx| LayoutDriver::new(cx, &store, Box::new(RandomLayout::new(100.0))))
-    });
+    let (store, hub) = store_hub(cx);
+    let layout = layout_driver(cx, &store, &hub);
 
     assert_eq!(
         cx.update(|cx| layout.read(cx).positions().len()),
@@ -47,8 +40,8 @@ fn node_addition_reaches_the_layout_driver(cx: &mut TestAppContext) {
     );
 
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            graph.add_node(cx, "a");
+        update_graph(&store, &hub, cx, |graph| {
+            graph.add_node("a");
         });
     });
 
@@ -61,22 +54,20 @@ fn node_addition_reaches_the_layout_driver(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn reset_rebuilds_every_position(cx: &mut TestAppContext) {
-    let store = cx.update(|cx: &mut App| cx.new(|_| GraphStore::new()));
-    let layout = cx.update(|cx: &mut App| {
-        cx.new(|cx| LayoutDriver::new(cx, &store, Box::new(RandomLayout::new(100.0))))
-    });
+    let (store, hub) = store_hub(cx);
+    let layout = layout_driver(cx, &store, &hub);
 
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
+        update_graph(&store, &hub, cx, |graph| {
             for index in 0..5 {
-                graph.add_node(cx, format!("n{index}"));
+                graph.add_node(format!("n{index}"));
             }
         });
     });
     assert_eq!(cx.update(|cx| layout.read(cx).positions().len()), 5);
 
     cx.update(|cx| {
-        store.update(cx, |graph, cx| graph.clear(cx));
+        update_graph(&store, &hub, cx, |graph| graph.clear());
     });
 
     assert_eq!(
@@ -88,14 +79,14 @@ fn reset_rebuilds_every_position(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn subscriber_sees_the_mutations_in_order(cx: &mut TestAppContext) {
-    let store = cx.update(|cx: &mut App| cx.new(|_| GraphStore::new()));
-    let recorder = cx.update(|cx: &mut App| cx.new(|cx| EventRecorder::new(cx, &store)));
+    let (store, hub) = store_hub(cx);
+    let recorder = cx.update(|cx: &mut App| cx.new(|cx| EventRecorder::new(cx, &hub)));
 
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            let a = graph.add_node(cx, "a");
-            let b = graph.add_node(cx, "b");
-            graph.add_edge(cx, a, b, 1.0);
+        update_graph(&store, &hub, cx, |graph| {
+            let a = graph.add_node("a");
+            let b = graph.add_node("b");
+            graph.add_edge(a, b, 1.0);
         });
     });
 
@@ -112,24 +103,22 @@ fn subscriber_sees_the_mutations_in_order(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn node_removal_keeps_the_remaining_node_count_consistent(cx: &mut TestAppContext) {
-    let store = cx.update(|cx: &mut App| cx.new(|_| GraphStore::new()));
-    let layout = cx.update(|cx: &mut App| {
-        cx.new(|cx| LayoutDriver::new(cx, &store, Box::new(RandomLayout::new(100.0))))
-    });
+    let (store, hub) = store_hub(cx);
+    let layout = layout_driver(cx, &store, &hub);
 
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            let a = graph.add_node(cx, "a");
-            let b = graph.add_node(cx, "b");
-            graph.add_edge(cx, a, b, 1.0);
+        update_graph(&store, &hub, cx, |graph| {
+            let a = graph.add_node("a");
+            let b = graph.add_node("b");
+            graph.add_edge(a, b, 1.0);
         });
     });
     assert_eq!(cx.update(|cx| layout.read(cx).positions().len()), 2);
 
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
+        update_graph(&store, &hub, cx, |graph| {
             let a = graph.node_ids().next().expect("node exists");
-            graph.remove_node(cx, a);
+            graph.remove_node(a);
         });
     });
 
@@ -142,10 +131,8 @@ fn node_removal_keeps_the_remaining_node_count_consistent(cx: &mut TestAppContex
 
 #[gpui::test]
 fn cancel_and_engine_switch_bump_the_generation(cx: &mut TestAppContext) {
-    let store = cx.update(|cx: &mut App| cx.new(|_| GraphStore::new()));
-    let layout = cx.update(|cx: &mut App| {
-        cx.new(|cx| LayoutDriver::new(cx, &store, Box::new(RandomLayout::new(50.0))))
-    });
+    let (store, hub) = store_hub(cx);
+    let layout = layout_driver(cx, &store, &hub);
 
     assert_eq!(cx.update(|cx| layout.read(cx).progress().generation), 0);
     cx.update(|cx| {
@@ -168,15 +155,13 @@ fn cancel_and_engine_switch_bump_the_generation(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn drag_pin_holds_the_node_and_versions_the_write(cx: &mut TestAppContext) {
-    let store = cx.update(|cx: &mut App| cx.new(|_| GraphStore::new()));
+    let (store, hub) = store_hub(cx);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            graph.add_node(cx, "solo");
+        update_graph(&store, &hub, cx, |graph| {
+            graph.add_node("solo");
         });
     });
-    let layout = cx.update(|cx: &mut App| {
-        cx.new(|cx| LayoutDriver::new(cx, &store, Box::new(RandomLayout::new(50.0))))
-    });
+    let layout = layout_driver(cx, &store, &hub);
 
     cx.update(|cx| {
         layout.update(cx, |driver, cx| {
@@ -193,17 +178,15 @@ fn drag_pin_holds_the_node_and_versions_the_write(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn static_refine_on_small_graphs_lands_synchronously(cx: &mut TestAppContext) {
-    let store = cx.update(|cx: &mut App| cx.new(|_| GraphStore::new()));
+    let (store, hub) = store_hub(cx);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
+        update_graph(&store, &hub, cx, |graph| {
             for index in 0..3 {
-                graph.add_node(cx, format!("n{index}"));
+                graph.add_node(format!("n{index}"));
             }
         });
     });
-    let layout = cx.update(|cx: &mut App| {
-        cx.new(|cx| LayoutDriver::new(cx, &store, Box::new(RandomLayout::new(50.0))))
-    });
+    let layout = layout_driver(cx, &store, &hub);
 
     cx.update(|cx| {
         layout.update(cx, |driver, cx| {
@@ -220,14 +203,12 @@ fn static_refine_on_small_graphs_lands_synchronously(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn incremental_reaction_supersedes_the_generation(cx: &mut TestAppContext) {
-    let store = cx.update(|cx: &mut App| cx.new(|_| GraphStore::new()));
-    let layout = cx.update(|cx: &mut App| {
-        cx.new(|cx| LayoutDriver::new(cx, &store, Box::new(RandomLayout::new(50.0))))
-    });
+    let (store, hub) = store_hub(cx);
+    let layout = layout_driver(cx, &store, &hub);
 
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            graph.add_node(cx, "a");
+        update_graph(&store, &hub, cx, |graph| {
+            graph.add_node("a");
         });
     });
     cx.update(|cx| {
@@ -240,16 +221,14 @@ fn incremental_reaction_supersedes_the_generation(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn transition_blends_to_the_target_and_clears(cx: &mut TestAppContext) {
-    let store = cx.update(|cx: &mut App| cx.new(|_| GraphStore::new()));
+    let (store, hub) = store_hub(cx);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            graph.add_node(cx, "a");
-            graph.add_node(cx, "b");
+        update_graph(&store, &hub, cx, |graph| {
+            graph.add_node("a");
+            graph.add_node("b");
         });
     });
-    let layout = cx.update(|cx: &mut App| {
-        cx.new(|cx| LayoutDriver::new(cx, &store, Box::new(RandomLayout::new(50.0))))
-    });
+    let layout = layout_driver(cx, &store, &hub);
 
     cx.update(|cx| {
         layout.update(cx, |driver, cx| {
@@ -283,15 +262,13 @@ fn transition_blends_to_the_target_and_clears(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn drag_and_engine_switch_cancel_the_transition(cx: &mut TestAppContext) {
-    let store = cx.update(|cx: &mut App| cx.new(|_| GraphStore::new()));
+    let (store, hub) = store_hub(cx);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            graph.add_node(cx, "solo");
+        update_graph(&store, &hub, cx, |graph| {
+            graph.add_node("solo");
         });
     });
-    let layout = cx.update(|cx: &mut App| {
-        cx.new(|cx| LayoutDriver::new(cx, &store, Box::new(RandomLayout::new(50.0))))
-    });
+    let layout = layout_driver(cx, &store, &hub);
 
     cx.update(|cx| {
         layout.update(cx, |driver, cx| {
@@ -327,15 +304,13 @@ fn drag_and_engine_switch_cancel_the_transition(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn engine_substitution_preserves_positions_it_receives(cx: &mut TestAppContext) {
-    let store = cx.update(|cx: &mut App| cx.new(|_| GraphStore::new()));
+    let (store, hub) = store_hub(cx);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            graph.add_node(cx, "solo");
+        update_graph(&store, &hub, cx, |graph| {
+            graph.add_node("solo");
         });
     });
-    let layout = cx.update(|cx: &mut App| {
-        cx.new(|cx| LayoutDriver::new(cx, &store, Box::new(RandomLayout::new(50.0))))
-    });
+    let layout = layout_driver(cx, &store, &hub);
 
     let before: Positions = cx.update(|cx| layout.read(cx).positions().clone());
     cx.update(|cx| {
@@ -347,4 +322,20 @@ fn engine_substitution_preserves_positions_it_receives(cx: &mut TestAppContext) 
 
     assert_eq!(before.len(), after.len());
     assert_eq!(before, after, "a deterministic engine reproduces itself");
+}
+
+fn store_hub(cx: &mut TestAppContext) -> (Entity<GraphStore>, Entity<GraphHub>) {
+    cx.update(|cx: &mut App| {
+        let store = cx.new(|_| GraphStore::new());
+        let hub = cx.new(|_| GraphHub);
+        (store, hub)
+    })
+}
+
+fn layout_driver(
+    cx: &mut TestAppContext,
+    store: &Entity<GraphStore>,
+    hub: &Entity<GraphHub>,
+) -> Entity<LayoutDriver> {
+    cx.update(|cx: &mut App| cx.new(|cx| LayoutDriver::new(cx, store, hub, Box::new(RandomLayout::new(50.0)))))
 }

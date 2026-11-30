@@ -73,8 +73,7 @@ impl GraphStore {
 
     /// Stores one node attribute; rejects blank keys and missing nodes.
     pub fn set_node_attr(
-        &mut self,
-        cx: &mut gpui::Context<Self>,
+        &mut self,
         node: NodeIndex,
         key: impl Into<String>,
         value: DataValue,
@@ -88,14 +87,13 @@ impl GraphStore {
             .entry(node)
             .or_default()
             .insert(key, value);
-        self.announce(cx, GraphChangeEvent::NodeAttrChanged(node));
+        self.announce(GraphChangeEvent::NodeAttrChanged(node));
         true
     }
 
     /// Removes one node attribute; false when absent.
     pub fn remove_node_attr(
-        &mut self,
-        cx: &mut gpui::Context<Self>,
+        &mut self,
         node: NodeIndex,
         key: &str,
     ) -> bool {
@@ -112,7 +110,7 @@ impl GraphStore {
             .get_mut(&node)
             .is_some_and(|table| table.remove(key).is_some());
         if removed {
-            self.announce(cx, GraphChangeEvent::NodeAttrChanged(node));
+            self.announce(GraphChangeEvent::NodeAttrChanged(node));
         }
         removed
     }
@@ -136,8 +134,7 @@ impl GraphStore {
 
     /// Stores one edge attribute; rejects blank keys and missing edges.
     pub fn set_edge_attr(
-        &mut self,
-        cx: &mut gpui::Context<Self>,
+        &mut self,
         edge: EdgeIndex,
         key: impl Into<String>,
         value: DataValue,
@@ -151,14 +148,13 @@ impl GraphStore {
             .entry(edge)
             .or_default()
             .insert(key, value);
-        self.announce(cx, GraphChangeEvent::EdgeAttrChanged(edge));
+        self.announce(GraphChangeEvent::EdgeAttrChanged(edge));
         true
     }
 
     /// Removes one edge attribute; false when absent.
     pub fn remove_edge_attr(
-        &mut self,
-        cx: &mut gpui::Context<Self>,
+        &mut self,
         edge: EdgeIndex,
         key: &str,
     ) -> bool {
@@ -175,7 +171,7 @@ impl GraphStore {
             .get_mut(&edge)
             .is_some_and(|table| table.remove(key).is_some());
         if removed {
-            self.announce(cx, GraphChangeEvent::EdgeAttrChanged(edge));
+            self.announce(GraphChangeEvent::EdgeAttrChanged(edge));
         }
         removed
     }

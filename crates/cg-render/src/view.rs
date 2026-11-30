@@ -1,4 +1,4 @@
-//! Paint plans and canvas element for the graph.
+//! Paint plans for the graph.
 //!
 //! Each plan family lives in its own file under `view/`; this module only
 //! declares the families and re-exports their public items so existing
@@ -6,12 +6,12 @@
 //!
 //! Layout: `plans` holds the shared screen pixel vocabulary, `culling`
 //! holds viewport math, `nodes`/`edges`/`heads` build node/edge/arrowhead
-//! plans headlessly, and `canvas` owns the gpui element. Edge planning shares
+//! plans headlessly. Edge planning shares
 //! `bundles` for parallel grouping, `routing` for per-edge geometry and
 //! `hits` for box selection. Tests live with the family they cover.
+//! The gpui canvas element lives in `compograph-host-gpui`.
 
 pub mod bundles;
-pub mod canvas;
 pub mod culling;
 pub mod edges;
 #[cfg(test)]
@@ -23,7 +23,6 @@ pub mod plans;
 pub mod routing;
 
 pub use bundles::{bundle_slot, edge_ordinals_for, loop_ordinal};
-pub use canvas::graph_view;
 pub use culling::world_viewport_rect;
 pub use edges::{
     EdgeOrdinal, paint_edges, paint_edges_for, paint_edges_for_with_waypoints,

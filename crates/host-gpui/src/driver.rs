@@ -1,20 +1,25 @@
 //! Owns layout state and keeps it current as the graph mutates.
+//!
+//! This is the gpui-side executor of the kernel's pure layout machinery:
+//! it subscribes to graph changes through [`GraphHub`], runs engines on
+//! gpui's executor and animates transitions between runs.
 
 use std::collections::{HashSet, VecDeque};
 use std::time::Instant;
 
 use compograph_graph::{
     AdjacencySnapshot, FixedNodes, GraphChangeEvent, GraphStore, NodeIndex, Positions,
-    subscribe_graph,
 };
+use compograph_layout::anim::{Easing, PositionTransition};
+use compograph_layout::compound::{CompoundSnapshot, apply_compound_postprocess};
+use compograph_layout::engine::{CommonOptions, LayoutEngine};
+use compograph_layout::force::ForceSimulation;
+use compograph_layout::lifecycle::LayoutEvent;
+use compograph_layout::reaction::{LAYOUT_FILTER, LayoutWork, work_for};
 use gpui::{App, Context, Entity, Subscription, Task};
 
-use crate::anim::{Easing, PositionTransition};
-use crate::compound::{CompoundSnapshot, apply_compound_postprocess};
-use crate::engine::{CommonOptions, LayoutEngine};
-use crate::force::ForceSimulation;
-use crate::lifecycle::LayoutEvent;
-use crate::reaction::{LAYOUT_FILTER, LayoutWork, work_for};
+use crate::GraphHub;
+use crate::subscribe_graph;
 
 /// Half extent of a node body used for compound group separation.
 const COMPOUND_HALF_EXTENT: f32 = 12.0;
@@ -85,9 +90,11 @@ impl LayoutDriver {
     ///
     /// The driver owns its own subscription, so it is held as an entity of its
     /// own rather than nested inside the view that reads its positions.
+    /// `hub` is the subscription point that [`update_graph`] emits through.
     pub fn new(
         cx: &mut Context<Self>,
         store: &Entity<GraphStore>,
+        hub: &Entity<GraphHub>,
         engine: Box<dyn LayoutEngine>,
     ) -> Self {
         let store_snapshot = store.read(cx);
@@ -96,7 +103,7 @@ impl LayoutDriver {
         let mut positions = engine.layout(&snapshot, &Positions::new(), &FixedNodes::default());
         polish_compound(store_snapshot, &mut positions);
         let last_refine_ms = started.elapsed().as_secs_f64() * 1000.0;
-        let subscription = subscribe_graph(cx, store, LAYOUT_FILTER, {
+        let subscription = subscribe_graph(cx, hub, LAYOUT_FILTER, {
             let store = store.clone();
             move |this, event, cx| this.react(&store, event, cx)
         });
@@ -611,7 +618,8 @@ impl LayoutDriver {
                 let outcome = cx
                     .background_executor()
                     .spawn(async move {
-                        let engine = crate::registry::LayoutRegistry::engine_for(engine_name)?;
+                        let engine =
+                            compograph_layout::registry::LayoutRegistry::engine_for(engine_name)?;
                         let mut seeded = previous;
                         seeded.retain(|node, _| snapshot.contains(*node));
                         Some(engine.layout(&snapshot, &seeded, &pinned))

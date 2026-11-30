@@ -932,10 +932,21 @@ name = "compograph-graph"
 version = "0.1.0"
 dependencies = [
  "compograph-types",
- "gpui-pre",
  "petgraph",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "compograph-host-gpui"
+version = "0.1.0"
+dependencies = [
+ "compograph-graph",
+ "compograph-interact",
+ "compograph-layout",
+ "compograph-render",
+ "compograph-types",
+ "gpui-pre",
 ]
 
 [[package]]
@@ -954,7 +965,6 @@ version = "0.1.0"
 dependencies = [
  "compograph-graph",
  "compograph-types",
- "gpui-pre",
 ]
 
 [[package]]
@@ -965,7 +975,6 @@ dependencies = [
  "compograph-graph",
  "compograph-layout",
  "compograph-types",
- "gpui-pre",
 ]
 
 [[package]]
@@ -977,6 +986,7 @@ name = "compograph_demo"
 version = "0.1.0"
 dependencies = [
  "compograph-graph",
+ "compograph-host-gpui",
  "compograph-interact",
  "compograph-layout",
  "compograph-render",

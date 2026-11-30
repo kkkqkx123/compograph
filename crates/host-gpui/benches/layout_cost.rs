@@ -270,22 +270,23 @@ fn build_store(cx: &mut TestAppContext, nodes: usize) -> (Entity<GraphStore>, us
     let store = cx.update(|cx: &mut App| cx.new(|_| GraphStore::new()));
     let mut edges = 0usize;
     cx.update(|cx: &mut App| {
-        store.update(cx, |graph, cx| {
-            graph.batch(cx, |graph, cx| {
+        store.update(cx, |graph, _cx| {
+            graph.batch(|graph| {
                 let mut ids = Vec::with_capacity(nodes);
                 for index in 0..nodes {
-                    ids.push(graph.add_node(cx, format!("n{index}")));
+                    ids.push(graph.add_node(format!("n{index}")));
                 }
                 for index in 1..nodes {
-                    graph.add_edge(cx, ids[index - 1], ids[index], 1.0);
+                    graph.add_edge(ids[index - 1], ids[index], 1.0);
                     edges += 1;
                 }
                 let mut index = 0;
                 while index + CROSS_SPAN < nodes {
-                    graph.add_edge(cx, ids[index], ids[index + CROSS_SPAN], 1.0);
+                    graph.add_edge(ids[index], ids[index + CROSS_SPAN], 1.0);
                     edges += 1;
                     index += CROSS_SPAN;
                 }
+                graph.drain_events().for_each(drop);
             });
         });
     });
@@ -297,14 +298,15 @@ fn build_store(cx: &mut TestAppContext, nodes: usize) -> (Entity<GraphStore>, us
 fn build_compound_store(cx: &mut TestAppContext, nodes: usize) -> (Entity<GraphStore>, usize) {
     let (store, edges) = build_store(cx, nodes);
     cx.update(|cx: &mut App| {
-        store.update(cx, |graph, cx| {
-            graph.batch(cx, |graph, cx| {
+        store.update(cx, |graph, _cx| {
+            graph.batch(|graph| {
                 let ids: Vec<_> = graph.node_ids().collect();
                 let mut index = 0;
                 while index + 2 < ids.len() {
-                    let _ = graph.set_parent(cx, ids[index + 1], Some(ids[index]));
+                    let _ = graph.set_parent(ids[index + 1], Some(ids[index]));
                     index += 2;
                 }
+                graph.drain_events().for_each(drop);
             });
         });
     });

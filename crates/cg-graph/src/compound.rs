@@ -270,8 +270,7 @@ impl GraphStore {
 
     /// Attaches `child` under `parent`, replacing any previous parent.
     pub fn set_parent(
-        &mut self,
-        cx: &mut gpui::Context<Self>,
+        &mut self,
         child: NodeIndex,
         parent: Option<NodeIndex>,
     ) -> Result<(), CompoundError> {
@@ -316,14 +315,13 @@ impl GraphStore {
             self.children.entry(next).or_default().insert(child);
         }
         self.invalidate_structure();
-        self.announce(cx, GraphChangeEvent::ParentChanged(child));
+        self.announce(GraphChangeEvent::ParentChanged(child));
         Ok(())
     }
 
     /// Folds or unfolds `node`; only containers may collapse.
     pub fn set_collapsed(
-        &mut self,
-        cx: &mut gpui::Context<Self>,
+        &mut self,
         node: NodeIndex,
         collapsed: bool,
     ) -> bool {
@@ -341,7 +339,7 @@ impl GraphStore {
             self.collapsed.remove(&node);
         }
         self.invalidate_structure();
-        self.announce(cx, GraphChangeEvent::CollapsedChanged(node));
+        self.announce(GraphChangeEvent::CollapsedChanged(node));
         true
     }
 

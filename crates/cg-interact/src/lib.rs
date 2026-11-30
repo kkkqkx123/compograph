@@ -4,6 +4,7 @@ pub mod compound_hit;
 pub mod edge_select;
 pub mod edit;
 pub mod handlers;
+pub mod input_machine;
 pub mod hits;
 pub mod input;
 pub mod neighborhood;
@@ -21,4 +22,7 @@ pub use handlers::{
 };
 pub use input::{
     BoxSelectState, DragGesture, DragState, InteractLocks, PanState, SelectMode, SelectionState,
+};
+pub use input_machine::{
+    GraphInput, InteractPolicy, InteractState, InteractionOutcome, apply_input,
 };

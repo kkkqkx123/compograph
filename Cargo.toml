@@ -30,6 +30,7 @@ disallowed_methods = "deny"
 [workspace.dependencies]
 compograph-geometry = { path = "crates/cg-geometry", version = "0.1.0" }
 compograph-graph = { path = "crates/cg-graph", version = "0.1.0" }
+compograph-host-gpui = { path = "crates/host-gpui", version = "0.1.0" }
 compograph-interact = { path = "crates/cg-interact", version = "0.1.0" }
 compograph-layout = { path = "crates/cg-layout", version = "0.1.0" }
 compograph-render = { path = "crates/cg-render", version = "0.1.0" }

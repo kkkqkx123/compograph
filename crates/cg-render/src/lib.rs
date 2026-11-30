@@ -20,8 +20,8 @@ pub mod metrics;
 pub mod node_rules;
 pub mod palette;
 pub mod png;
+pub mod commands;
 pub mod raster;
-pub mod refresh;
 pub mod retained;
 pub mod selector;
 pub mod shapes;
@@ -49,7 +49,6 @@ pub use lod::{DetailLevel, LodParams};
 pub use metrics::{FrameMetrics, FrameSample, PlanCounts, measure_ms};
 pub use png::encode_png;
 pub use raster::{LabelOverlays, rasterize, rasterize_with_labels, solid_background};
-pub use refresh::subscribe_repaint;
 pub use retained::{
     CacheVersions, CameraSnapshot, RefreshInput, RetainedCache, StoredPlans, incident_edges,
 };
@@ -82,7 +81,7 @@ pub use view::{
     ARROW_HALF_WIDTH, ARROW_LENGTH, EDGE_AGGREGATION_THRESHOLD, BundleSlot, EdgeOrdinal,
     EdgePaintOptions, NODE_SIDE,
     PARALLEL_STEP, PaintedArrow, PaintedContainer, PaintedEdge, PaintedNode, PaintedRubberBand,
-    bundle_slot, curve_control, edge_ordinals_for, graph_view, loop_ordinal, paint_arrows,
+    bundle_slot, curve_control, edge_ordinals_for, loop_ordinal, paint_arrows,
     paint_arrows_for_level, paint_edges, paint_edges_for, paint_edges_for_with_waypoints,
     paint_edges_with_options, paint_nodes, paint_nodes_for, paint_nodes_for_level,
     paint_single_arrow, paint_single_edge, paint_single_edge_with_waypoints, paint_single_node,

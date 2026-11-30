@@ -9,10 +9,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use compograph_graph::GraphStore;
-use compograph_render::subscribe_repaint;
+use compograph_host_gpui::{GraphHub, subscribe_repaint, update_graph};
 use gpui::{App, AppContext, Context, Entity, Subscription, TestAppContext};
 
-/// Stand-in for a painter view. It subscribes to the store the same way the
+/// Stand-in for a painter view. It subscribes to the hub the same way the
 /// real graph view does; an observer counts the notifications that would
 /// repaint it.
 struct Painter {
@@ -20,9 +20,9 @@ struct Painter {
 }
 
 impl Painter {
-    fn new(cx: &mut Context<Self>, store: &Entity<GraphStore>) -> Self {
+    fn new(cx: &mut Context<Self>, hub: &Entity<GraphHub>, store: &Entity<GraphStore>) -> Self {
         Self {
-            _subscription: subscribe_repaint(cx, store),
+            _subscription: subscribe_repaint(cx, hub, store),
         }
     }
 }
@@ -31,6 +31,7 @@ impl Painter {
 /// in one struct keeps them alive for the whole test.
 struct Harness {
     store: Entity<GraphStore>,
+    hub: Entity<GraphHub>,
     _painter: Entity<Painter>,
     repaints: Rc<Cell<usize>>,
     _observer: Subscription,
@@ -39,7 +40,8 @@ struct Harness {
 fn setup(cx: &mut TestAppContext) -> Harness {
     cx.update(|cx: &mut App| {
         let store = cx.new(|_| GraphStore::new());
-        let painter = cx.new(|cx| Painter::new(cx, &store));
+        let hub = cx.new(|_| GraphHub);
+        let painter = cx.new(|cx| Painter::new(cx, &hub, &store));
         let repaints = Rc::new(Cell::new(0));
         let counter = repaints.clone();
         // Observing the painter fires on every notify, standing in for a frame
@@ -49,6 +51,7 @@ fn setup(cx: &mut TestAppContext) -> Harness {
         });
         Harness {
             store,
+            hub,
             _painter: painter,
             repaints,
             _observer: observer,
@@ -62,8 +65,8 @@ fn structural_edit_marks_the_painter_dirty(cx: &mut TestAppContext) {
     assert_eq!(harness.repaints.get(), 0);
 
     cx.update(|cx| {
-        harness.store.update(cx, |graph, cx| {
-            graph.add_node(cx, "a");
+        update_graph(&harness.store, &harness.hub, cx, |graph| {
+            graph.add_node("a");
         });
     });
 
@@ -80,7 +83,7 @@ fn reset_also_marks_the_painter_dirty(cx: &mut TestAppContext) {
     assert_eq!(harness.repaints.get(), 0);
 
     cx.update(|cx| {
-        harness.store.update(cx, |graph, cx| graph.clear(cx));
+        update_graph(&harness.store, &harness.hub, cx, GraphStore::clear);
     });
 
     assert_eq!(

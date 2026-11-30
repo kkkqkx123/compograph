@@ -2,11 +2,11 @@
 //!
 //! Layout events are recorded in the driver, not broadcast, so assertions
 //! read the drained record directly. Graph mutations still travel through
-//! gpui subscriptions, keeping the deferred-delivery rule: mutate and assert
-//! in separate updates.
+//! the hub subscription, keeping the deferred-delivery rule: mutate and
+//! assert in separate updates.
 
 use compograph_graph::{GraphStore, NodeIndex};
-use compograph_layout::driver::LayoutDriver;
+use compograph_host_gpui::{GraphHub, LayoutDriver, update_graph};
 use compograph_layout::engine::{CommonOptions, SortKey};
 use compograph_layout::grid::{GridLayout, GridOptions};
 use compograph_layout::lifecycle::LayoutEvent;
@@ -24,16 +24,25 @@ fn grid_engine() -> Box<dyn LayoutEngine> {
     }))
 }
 
-fn setup(cx: &mut TestAppContext) -> (Entity<GraphStore>, Entity<LayoutDriver>) {
-    let store = cx.update(|cx: &mut App| cx.new(|_| GraphStore::new()));
+fn setup(
+    cx: &mut TestAppContext,
+) -> (Entity<GraphStore>, Entity<GraphHub>, Entity<LayoutDriver>) {
+    let (store, hub) = cx.update(|cx: &mut App| {
+        let store = cx.new(|_| GraphStore::new());
+        let hub = cx.new(|_| GraphHub);
+        (store, hub)
+    });
     let watched = store.clone();
-    let layout = cx.update(|cx: &mut App| cx.new(|cx| LayoutDriver::new(cx, &watched, grid_engine())));
+    let watched_hub = hub.clone();
+    let layout = cx.update(|cx: &mut App| {
+        cx.new(|cx| LayoutDriver::new(cx, &watched, &watched_hub, grid_engine()))
+    });
     cx.update(|cx| {
         layout.update(cx, |driver, _cx| {
             driver.drain_events();
         });
     });
-    (store, layout)
+    (store, hub, layout)
 }
 
 fn drain(cx: &mut TestAppContext, layout: &Entity<LayoutDriver>) -> Vec<LayoutEvent> {
@@ -53,26 +62,26 @@ fn kinds(events: &[LayoutEvent]) -> Vec<&'static str> {
 
 #[gpui::test]
 fn full_runs_record_start_and_finish(cx: &mut TestAppContext) {
-    let (store, layout) = setup(cx);
+    let (store, hub, layout) = setup(cx);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            graph.add_node(cx, "a");
+        update_graph(&store, &hub, cx, |graph| {
+            graph.add_node("a");
         });
     });
     assert_eq!(kinds(&drain(cx, &layout)), vec!["started", "finished"]);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| graph.clear(cx));
+        update_graph(&store, &hub, cx, |graph| graph.clear());
     });
     assert_eq!(kinds(&drain(cx, &layout)), vec!["started", "finished"]);
 }
 
 #[gpui::test]
 fn animated_swaps_finish_after_pumping_frames(cx: &mut TestAppContext) {
-    let (store, layout) = setup(cx);
+    let (store, hub, layout) = setup(cx);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            graph.add_node(cx, "a");
-            graph.add_node(cx, "b");
+        update_graph(&store, &hub, cx, |graph| {
+            graph.add_node("a");
+            graph.add_node("b");
         });
     });
     drain(cx, &layout);
@@ -96,11 +105,11 @@ fn animated_swaps_finish_after_pumping_frames(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn stop_cancels_the_transition_and_freezes_positions(cx: &mut TestAppContext) {
-    let (store, layout) = setup(cx);
+    let (store, hub, layout) = setup(cx);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            graph.add_node(cx, "a");
-            graph.add_node(cx, "b");
+        update_graph(&store, &hub, cx, |graph| {
+            graph.add_node("a");
+            graph.add_node("b");
         });
     });
     drain(cx, &layout);
@@ -127,10 +136,10 @@ fn stop_cancels_the_transition_and_freezes_positions(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn settled_runs_leave_a_single_fit_request(cx: &mut TestAppContext) {
-    let (store, layout) = setup(cx);
+    let (store, hub, layout) = setup(cx);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            graph.add_node(cx, "a");
+        update_graph(&store, &hub, cx, |graph| {
+            graph.add_node("a");
         });
     });
     cx.update(|cx| {
@@ -148,8 +157,8 @@ fn settled_runs_leave_a_single_fit_request(cx: &mut TestAppContext) {
         });
     });
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            graph.add_node(cx, "b");
+        update_graph(&store, &hub, cx, |graph| {
+            graph.add_node("b");
         });
     });
     cx.update(|cx| {
@@ -161,14 +170,14 @@ fn settled_runs_leave_a_single_fit_request(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn shared_sort_inputs_reach_the_engine(cx: &mut TestAppContext) {
-    let (store, layout) = setup(cx);
+    let (store, hub, layout) = setup(cx);
     cx.update(|cx| {
-        store.update(cx, |graph, cx| {
-            let a = graph.add_node(cx, "a");
-            let b = graph.add_node(cx, "b");
-            let c = graph.add_node(cx, "c");
-            graph.add_edge(cx, a, b, 1.0);
-            graph.add_edge(cx, b, c, 1.0);
+        update_graph(&store, &hub, cx, |graph| {
+            let a = graph.add_node("a");
+            let b = graph.add_node("b");
+            let c = graph.add_node("c");
+            graph.add_edge(a, b, 1.0);
+            graph.add_edge(b, c, 1.0);
         });
     });
     let base = cx.update(|cx| layout.read(cx).positions().clone());
@@ -179,8 +188,8 @@ fn shared_sort_inputs_reach_the_engine(cx: &mut TestAppContext) {
                 ..CommonOptions::default()
             });
         });
-        store.update(cx, |graph, cx| {
-            graph.add_node(cx, "d");
+        update_graph(&store, &hub, cx, |graph| {
+            graph.add_node("d");
         });
     });
     let sorted = cx.update(|cx| layout.read(cx).positions().clone());

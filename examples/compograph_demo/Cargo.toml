@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 compograph-graph.workspace = true
+compograph-host-gpui.workspace = true
 compograph-interact.workspace = true
 compograph-layout.workspace = true
 compograph-render.workspace = true
