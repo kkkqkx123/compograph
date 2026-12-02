@@ -1,7 +1,7 @@
 //! Graph layout engines.
 //!
 //! This crate is part of the framework-agnostic kernel: it holds no UI
-//! framework dependency. The gpui-side reactive executor (`LayoutDriver`)
+//! framework dependency. The host-side reactive executor (`LayoutDriver`)
 //! lives in `compograph-host-gpui`.
 
 pub mod anim;

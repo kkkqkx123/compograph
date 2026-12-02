@@ -1,4 +1,4 @@
-//! Graph canvas rendering on top of gpui paint primitives.
+//! Framework-agnostic graph canvas rendering onto host paint primitives.
 
 pub mod appearance;
 pub mod arrows;

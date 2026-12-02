@@ -1,8 +1,9 @@
 //! Reaction to graph mutations: deciding what a layout run has to recompute.
 //!
-//! The engine trait itself stays free of gpui types so layouts can be unit
-//! tested headlessly. Deciding *when* to run lives here, driven by
-//! [`crate::driver::LayoutDriver`].
+//! The engine trait itself stays free of host types so layouts can be unit
+//! tested headlessly. Deciding *when* to run lives here, driven by the
+//! host-side layout driver (for example `compograph-host-gpui`'s
+//! `LayoutDriver`).
 
 use compograph_graph::{ChangeFilter, GraphChangeEvent};
 

@@ -43,7 +43,7 @@ pub trait GraphView {
 /// In-memory graph used by headless layout tests.
 ///
 /// Node identifiers are dense from zero, so tests can build scenarios without
-/// a gpui context.
+/// a host context.
 #[derive(Clone, Debug, Default)]
 pub struct MockGraph {
     nodes: usize,

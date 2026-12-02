@@ -3,7 +3,7 @@
 //! These structs are screen pixel plans: layout and style resolution produce
 //! them headlessly, then the canvas element and the software rasterizer
 //! consume them. Keeping the vocabulary in one leaf module lets plan
-//! producers and painters depend only on types without pulling in gpui.
+//! producers and painters depend only on types without pulling in a UI framework.
 
 use compograph_geometry::OrthoDirection;
 use compograph_graph::NodeIndex;

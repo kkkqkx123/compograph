@@ -108,8 +108,8 @@ impl GraphStore {
     /// Takes every announced event since the last drain.
     ///
     /// Host adapters call this after mutating the store and forward the
-    /// events to their own reactive machinery (gpui emit/notify, an immediate
-    /// mode frame reconciliation, or a plain log).
+    /// events to their own reactive machinery (host emit/notify, an
+    /// immediate-mode frame reconciliation, or a plain log).
     pub fn drain_events(&mut self) -> std::vec::Drain<'_, GraphChangeEvent> {
         self.events.drain(..)
     }
@@ -469,7 +469,7 @@ fn sort_neighbours(
 mod tests {
     use super::*;
 
-    /// Builds a->b->d, a->c->d without a gpui context by using the raw graph.
+    /// Builds a->b->d, a->c->d without a host context by using the raw graph.
     fn diamond() -> (StableGraph<NodeData, EdgeData, Directed>, [NodeIndex; 4]) {
         let mut graph: StableGraph<NodeData, EdgeData, Directed> = StableGraph::default();
         let a = graph.add_node(NodeData { label: "a".into() });

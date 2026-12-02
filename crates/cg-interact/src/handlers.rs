@@ -1,6 +1,6 @@
 //! Pure translation of pointer positions into graph state changes.
 //!
-//! These helpers stay free of gpui event types so they can be unit tested
+//! These helpers stay free of host event types so they can be unit tested
 //! headlessly; the application converts platform events into the model-space
 //! points these functions consume.
 //!

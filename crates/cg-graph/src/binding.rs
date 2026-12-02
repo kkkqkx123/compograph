@@ -2,9 +2,8 @@
 //!
 //! Consumers that only care about a subset of mutations express that as a
 //! [`ChangeFilter`] instead of matching on every variant at each call site.
-//! The filter is a plain value with no host dependency, so gpui and other
-//! host adapters reuse the same semantics over their own subscription
-//! mechanisms.
+//! The filter is a plain value with no host dependency, so every host
+//! adapter reuses the same semantics over its own subscription mechanism.
 
 use crate::events::GraphChangeEvent;
 

@@ -9,7 +9,8 @@
 //! plans headlessly. Edge planning shares
 //! `bundles` for parallel grouping, `routing` for per-edge geometry and
 //! `hits` for box selection. Tests live with the family they cover.
-//! The gpui canvas element lives in `compograph-host-gpui`.
+//! The host canvas elements live in the sibling host crates
+//! (`compograph-host-gpui` and its fellows).
 
 pub mod bundles;
 pub mod culling;

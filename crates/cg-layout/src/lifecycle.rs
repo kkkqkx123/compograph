@@ -2,7 +2,7 @@
 //!
 //! The driver appends one entry when a run begins, one when an explicit stop
 //! cancels it, and one when a run settles. Callers drain the record to
-//! observe the sequence without subscribing to gpui events; the driver never
+//! observe the sequence without subscribing to host events; the driver never
 //! emits layout events through the application bus.
 
 /// Lifecycle entry recorded by the layout driver.

@@ -1,7 +1,8 @@
 //! Host-agnostic input events and the interaction state machine.
 //!
-//! Host adapters translate platform events (gpui pointer/scroll events, an
-//! immediate-mode widget's event results) into [`GraphInput`] values and feed
+//! Host adapters translate platform events (a retained-mode host's
+//! pointer/scroll events, an immediate-mode widget's event results) into
+//! [`GraphInput`] values and feed
 //! them to [`apply_input`]. The machine only touches kernel state — selection,
 //! drag, box select, pan and camera — so the same semantics run on every host
 //! and in headless tests.

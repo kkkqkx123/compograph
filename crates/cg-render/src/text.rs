@@ -1,7 +1,7 @@
 //! Label paint planning for the graph canvas.
 //!
 //! Labels are planned separately from node and edge geometry because they are
-//! shaped as text rather than stroked as paths. Planning stays free of gpui
+//! shaped as text rather than stroked as paths. Planning stays free of host
 //! types so it can be exercised headlessly; [`crate::view::graph_view`] turns
 //! the resulting plan into shaped lines at paint time.
 //!

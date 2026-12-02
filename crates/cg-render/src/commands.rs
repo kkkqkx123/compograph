@@ -2,8 +2,8 @@
 //!
 //! [`emit_paint`] translates headless [`ResolvedPlans`] into a flat [`PaintCommand`]
 //! buffer with no UI framework types. Host adapters translate that buffer into
-//! their own primitives: gpui's `PathBuilder`/`paint_quad` in
-//! `compograph-host-gpui`, a CPU rasterizer elsewhere. Colors are `0xRRGGBB`
+//! their own primitives: the canvas element in `compograph-host-gpui`,
+//! the software rasterizer in `raster.rs`. Colors are `0xRRGGBB`
 //! or `0xAARRGGBB` hex values as elsewhere in this crate; opacity travels as
 //! its own field so adapters keep their own blending rules.
 //!
