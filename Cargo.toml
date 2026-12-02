@@ -31,28 +31,29 @@ disallowed_methods = "deny"
 compograph-geometry = { path = "crates/cg-geometry", version = "0.1.0" }
 compograph-graph = { path = "crates/cg-graph", version = "0.1.0" }
 compograph-host-gpui = { path = "crates/host-gpui", version = "0.1.0" }
+compograph-host-egui = { path = "crates/host-egui", version = "0.1.0" }
 compograph-interact = { path = "crates/cg-interact", version = "0.1.0" }
 compograph-layout = { path = "crates/cg-layout", version = "0.1.0" }
 compograph-render = { path = "crates/cg-render", version = "0.1.0" }
 compograph-types = { path = "crates/cg-types", version = "0.1.0" }
 
-gpui = { package = "gpui-pre", version = "=0.3.10" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.10", features = [
+gpui = { package = "gpui-pre", version = "=0.3.14" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14", features = [
     "font-kit",
-    "x11",
     "wayland",
     "runtime_shaders",
 ] }
 
-# Registry dependency on gpui-component at the same 0.8.x release
-# compograph_demo's `gpui-kit = "0.8"` resolves to, so the gpui-pre snapshot
-# pins unify (=0.3.10). `test-support` keeps its lib compilable when a test
+# Registry dependency on gpui-component at the same 0.11.x release
+# compograph_demo's `gpui-kit = "0.11"` resolves to, so the gpui-pre snapshot
+# pins unify (=0.3.14). `test-support` keeps its lib compilable when a test
 # build unifies `gpui/test-support` into the graph (its `Observed<E>` impl is
 # gated behind the same feature).
-gpui-component = { version = "0.8.1", default-features = false, features = [
+gpui-component = { version = "0.11.0", default-features = false, features = [
     "test-support",
 ] }
 
 petgraph = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+egui = "=0.38.0"

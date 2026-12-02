@@ -26,7 +26,7 @@ KERNEL_CRATES=(
 # own `gpui-kit` checkout) never take part in the match.
 failures=0
 for crate in "${KERNEL_CRATES[@]}"; do
-    if hits=$(cargo tree -e normal --prefix depth -p "$crate" 2>&1 | awk '{print $2}' | grep -Ei '^(gpui|cpui)([-_]|$)'); then
+    if hits=$(cargo tree -e normal --prefix depth -p "$crate" 2>&1 | awk '{print $2}' | grep -Ei '^(gpui|cpui|egui|eframe|epaint|emath|ecolor)([-_]|$)'); then
         echo "FAIL: kernel crate '$crate' depends on a UI framework:"
         echo "$hits" | sed 's/^/    /'
         failures=$((failures + 1))
