@@ -32,6 +32,8 @@ compograph-geometry = { path = "crates/cg-geometry", version = "0.1.0" }
 compograph-graph = { path = "crates/cg-graph", version = "0.1.0" }
 compograph-host-gpui = { path = "crates/host-gpui", version = "0.1.0" }
 compograph-host-egui = { path = "crates/host-egui", version = "0.1.0" }
+compograph-host-cpui = { path = "crates/host-cpui", version = "0.1.0" }
+cpui = "0.1.2"
 compograph-interact = { path = "crates/cg-interact", version = "0.1.0" }
 compograph-layout = { path = "crates/cg-layout", version = "0.1.0" }
 compograph-render = { path = "crates/cg-render", version = "0.1.0" }

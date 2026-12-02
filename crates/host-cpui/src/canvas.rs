@@ -1,0 +1,261 @@
+use compograph_geometry::{sample_cubic_bezier, sample_quadratic_bezier};
+use compograph_render::GraphTokens;
+use compograph_render::commands::{PaintCommand, PaintFill, ResolvedPlans, emit_paint};
+use compograph_render::text::{PaintedEdgeLabel, PaintedLabel};
+use compograph_render::view::plans::{
+    PaintedArrow, PaintedContainer, PaintedEdge, PaintedNode, PaintedRubberBand,
+};
+use compograph_types::Point2;
+use cpui::{Color, CustomOptions, Font, Frame, Rect, Response, Sizing, Stroke, Ui};
+
+/// Paints one frame of resolved screen-pixel plans onto a CPUI frame.
+///
+/// The kernel translates plans into a flat buffer of framework-agnostic
+/// [`PaintCommand`]s; this module translates each command onto
+/// `cpui_render::Frame` calls. Paint order follows the command buffer:
+/// containers, edges, arrowheads, nodes, labels, rubber band.
+///
+/// Call it from `App::paint` for the tag declared by [`show_graph`]; `clip`
+/// is the frame bounds (or a tighter scissor when the graph shares its area).
+pub fn paint_graph(frame: &mut Frame<'_>, clip: Rect, plans: &ResolvedPlans, tokens: &GraphTokens) {
+    let mut commands = Vec::new();
+    emit_paint(plans, tokens, &mut commands);
+    for command in &commands {
+        paint_command(frame, clip, command);
+    }
+}
+
+/// Declares the graph area inside `App::ui` and pairs it with [`paint_graph`].
+///
+/// The application paints the area by calling [`paint_graph`] from its
+/// `App::paint` when the tag matches. `revision` should move whenever the
+/// painted content does (for example the driver's
+/// [`positions_version`](crate::LayoutDriver::positions_version)), so frames
+/// without changes reuse the retained layer.
+pub fn show_graph(
+    ui: &mut Ui,
+    tag: u32,
+    width: impl Into<Sizing>,
+    height: impl Into<Sizing>,
+    revision: u64,
+) -> Response {
+    ui.custom(tag, width, height, CustomOptions::new().revision(revision))
+}
+
+/// Builds the resolved-plan container for one frame from its parts. The
+/// painting entry owns no layout or style state: callers pass fully resolved
+/// screen pixel plans, which are translated into paint commands and painted.
+#[allow(clippy::too_many_arguments)]
+pub fn resolve_plans(
+    containers: Vec<PaintedContainer>,
+    nodes: Vec<PaintedNode>,
+    edges: Vec<PaintedEdge>,
+    arrows: Vec<PaintedArrow>,
+    labels: Vec<PaintedLabel>,
+    edge_labels: Vec<PaintedEdgeLabel>,
+    rubber_band: Option<PaintedRubberBand>,
+) -> ResolvedPlans {
+    ResolvedPlans {
+        containers,
+        nodes,
+        edges,
+        arrows,
+        labels,
+        edge_labels,
+        rubber_band,
+    }
+}
+
+/// Converts a kernel `0xRRGGBB` or `0xAARRGGBB` hex into a CPUI color,
+/// applying the command-level opacity on top.
+pub fn hex_to_color(hex: u32, opacity: f32) -> Color {
+    let (r, g, b, a) = if hex > 0x00FF_FFFF {
+        (
+            ((hex >> 16) & 0xFF) as u8,
+            ((hex >> 8) & 0xFF) as u8,
+            (hex & 0xFF) as u8,
+            ((hex >> 24) & 0xFF) as u8,
+        )
+    } else {
+        (
+            ((hex >> 16) & 0xFF) as u8,
+            ((hex >> 8) & 0xFF) as u8,
+            (hex & 0xFF) as u8,
+            0xFF,
+        )
+    };
+    let alpha = (f32::from(a) / 255.0) * opacity.clamp(0.0, 1.0);
+    Color::hex(u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b)).alpha(alpha)
+}
+
+fn paint_command(frame: &mut Frame<'_>, clip: Rect, command: &PaintCommand) {
+    match command {
+        PaintCommand::Quad {
+            rect_origin,
+            rect_size,
+            fill,
+            radius,
+            opacity,
+        } => {
+            let rect = Rect::new(rect_origin.x, rect_origin.y, rect_size.x, rect_size.y);
+            let color = fill_to_color(fill, *opacity);
+            if *radius > 0.0 {
+                frame.rounded(rect, *radius, color);
+            } else {
+                frame.rect(rect, color);
+            }
+        }
+        PaintCommand::Outline {
+            points,
+            width,
+            color,
+            opacity,
+            closed,
+        } => {
+            let color = hex_to_color(*color, *opacity);
+            frame.stroke(&stroke_path(points, *closed), *width, color, clip);
+        }
+        PaintCommand::Curve {
+            start,
+            bends,
+            ctrl_a,
+            ctrl_b,
+            end,
+            width,
+            color,
+            opacity,
+        } => {
+            let flat = flatten_curve(*start, bends, *ctrl_a, *ctrl_b, *end);
+            let color = hex_to_color(*color, *opacity);
+            frame.stroke(&stroke_path(&flat, false), *width, color, clip);
+        }
+        PaintCommand::Triangles { polygons, color } => {
+            let fill = hex_to_color(*color, 1.0);
+            for corners in polygons {
+                let points: Vec<(f32, f32)> =
+                    corners.iter().map(|point| (point.x, point.y)).collect();
+                if points.len() >= 3 {
+                    frame.polygon(&points, fill, clip);
+                }
+            }
+        }
+        PaintCommand::Polygon {
+            points,
+            fill,
+            opacity,
+        } => {
+            let coords: Vec<(f32, f32)> = points.iter().map(|point| (point.x, point.y)).collect();
+            if coords.len() >= 3 {
+                frame.polygon(&coords, fill_to_color(fill, *opacity), clip);
+            }
+        }
+        PaintCommand::Text {
+            at,
+            content,
+            size,
+            color,
+            plate,
+        } => {
+            paint_text(
+                frame,
+                clip,
+                at,
+                content,
+                *size,
+                hex_to_color(*color, 1.0),
+                *plate,
+            );
+        }
+    }
+}
+
+/// Turns a point path into round-capped line segments for [`Frame::stroke`].
+fn stroke_path(points: &[Point2], closed: bool) -> Vec<Stroke> {
+    let mut strokes = Vec::with_capacity(points.len() * 2);
+    let mut previous = None;
+    for point in points {
+        if let Some((px, py)) = previous {
+            strokes.push(Stroke::Line(px, py, point.x, point.y));
+        }
+        previous = Some((point.x, point.y));
+    }
+    if closed && points.len() >= 3 {
+        let first = &points[0];
+        let last = &points[points.len() - 1];
+        strokes.push(Stroke::Line(last.x, last.y, first.x, first.y));
+    }
+    strokes
+}
+
+/// Flattens a kernel curve (or straight multi-bend path) into a polyline the
+/// frame strokes as segments. Control-point curves reuse the kernel's shared
+/// flattening samplers so the view matches the export rasterizer.
+fn flatten_curve(
+    start: Point2,
+    bends: &[Point2],
+    ctrl_a: Option<Point2>,
+    ctrl_b: Option<Point2>,
+    end: Point2,
+) -> Vec<Point2> {
+    match (ctrl_a, ctrl_b) {
+        (Some(a), Some(b)) => sample_cubic_bezier(start, a, b, end, 16),
+        (Some(a), None) | (None, Some(a)) => sample_quadratic_bezier(start, a, end, 12),
+        (None, None) => {
+            let mut points = Vec::with_capacity(bends.len() + 2);
+            points.push(start);
+            points.extend_from_slice(bends);
+            points.push(end);
+            points
+        }
+    }
+}
+
+/// Draws one anchor-positioned label centered on `at`, like the other hosts:
+/// the plate (when set) is a light backdrop sized from the measured text.
+fn paint_text(
+    frame: &mut Frame<'_>,
+    clip: Rect,
+    at: &Point2,
+    content: &str,
+    size: f32,
+    color: Color,
+    plate: bool,
+) {
+    let font = Font::ui(size);
+    let width = frame.measure(font, content);
+    let metrics = frame.metrics(font);
+    let left = at.x - width / 2.0;
+    let baseline = at.y + (metrics.ascent - metrics.descent) / 2.0;
+    if plate {
+        let plate_rect = Rect::new(
+            left - 4.0,
+            baseline - metrics.ascent - 2.0,
+            width + 8.0,
+            metrics.ascent + metrics.descent + 4.0,
+        );
+        frame.rounded(plate_rect, 4.0, Color::hex(0xFF_FF_FF).alpha(0.9));
+    }
+    frame.text(font, (left, baseline), content, color, clip);
+}
+
+fn fill_to_color(fill: &PaintFill, opacity: f32) -> Color {
+    match fill {
+        PaintFill::Solid(hex) => hex_to_color(*hex, opacity),
+        PaintFill::Gradient { start, .. } => hex_to_color(*start, opacity),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hex_to_color_maps_rgb_and_argb() {
+        let solid = hex_to_color(0x112233, 1.0);
+        assert_eq!(solid, Color::hex(0x112233));
+        let translucent = hex_to_color(0x80112233, 1.0);
+        assert_eq!(translucent.a, 0x80 as f32 / 255.0);
+        let faded = hex_to_color(0x112233, 0.0);
+        assert_eq!(faded.a, 0.0);
+    }
+}
