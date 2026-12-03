@@ -6,7 +6,7 @@
 //! position or style changes rebuild geometry. Painting walks the cache
 //! grouped by tint, keeping batch-friendly order.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use compograph_graph::{NodeIndex, Positions};
 use compograph_types::{Point2, Vec2};
@@ -61,6 +61,11 @@ pub struct RetainedCache {
     edges: Vec<PaintedEdge>,
     edge_ordinals: Vec<usize>,
     arrows: Vec<PaintedArrow>,
+    /// Node → slot in `nodes`/`node_order`, kept in lockstep for O(1) lookup.
+    node_slots: HashMap<NodeIndex, usize>,
+    /// Pair ordinal → slot in `edges`/`edge_ordinals`, kept in lockstep for
+    /// O(log n) lookup and insertion-point queries.
+    edge_slots: BTreeMap<usize, usize>,
     versions: CacheVersions,
     options: EdgePaintOptions,
     camera: CameraSnapshot,
@@ -157,6 +162,18 @@ impl RetainedCache {
         self.edges = plans.edges;
         self.edge_ordinals = plans.edge_ordinals;
         self.arrows = plans.arrows;
+        self.node_slots = self
+            .node_order
+            .iter()
+            .enumerate()
+            .map(|(slot, node)| (*node, slot))
+            .collect();
+        self.edge_slots = self
+            .edge_ordinals
+            .iter()
+            .enumerate()
+            .map(|(slot, ordinal)| (*ordinal, slot))
+            .collect();
         self.versions = versions;
         self.options = options;
         self.camera = CameraSnapshot::captures(camera, viewport);
@@ -204,17 +221,13 @@ impl RetainedCache {
                 input.viewport,
                 &node_style,
             ) {
-                Some(entry) => match self.node_order.iter().position(|member| *member == *node) {
+                Some(entry) => match self.node_slot(*node) {
                     Some(slot) => self.nodes[slot] = entry,
-                    None => {
-                        self.node_order.push(*node);
-                        self.nodes.push(entry);
-                    }
+                    None => self.insert_node_entry(*node, entry),
                 },
                 None => {
-                    if let Some(slot) = self.node_order.iter().position(|member| *member == *node) {
-                        self.node_order.remove(slot);
-                        self.nodes.remove(slot);
+                    if let Some(slot) = self.node_slot(*node) {
+                        self.remove_node_at(*node, slot);
                     }
                 }
             }
@@ -225,10 +238,7 @@ impl RetainedCache {
             if !moved_set.contains(source) && !moved_set.contains(target) {
                 continue;
             }
-            let slot = self
-                .edge_ordinals
-                .iter()
-                .position(|member| *member == ordinal);
+            let slot = self.edge_slot(ordinal);
             match paint_single_edge_with_waypoints(
                 EdgeOrdinal {
                     pairs: input.pairs,
@@ -253,28 +263,20 @@ impl RetainedCache {
                             }
                         }
                         None => {
+                            // Ordinals and slots ascend together, so the entry
+                            // belongs right after the closest smaller ordinal.
                             let at = self
-                                .edge_ordinals
-                                .iter()
-                                .position(|member| *member > ordinal)
-                                .unwrap_or(self.edge_ordinals.len());
-                            self.edge_ordinals.insert(at, ordinal);
-                            self.edges.insert(at, entry);
-                            if let Some(head) = arrow
-                                && at <= self.arrows.len()
-                            {
-                                self.arrows.insert(at, head);
-                            }
+                                .edge_slots
+                                .range(..ordinal)
+                                .next_back()
+                                .map_or(0, |(_, &slot)| slot + 1);
+                            self.insert_edge_entry(ordinal, at, entry, arrow);
                         }
                     }
                 }
                 None => {
                     if let Some(at) = slot {
-                        self.edge_ordinals.remove(at);
-                        self.edges.remove(at);
-                        if at < self.arrows.len() {
-                            self.arrows.remove(at);
-                        }
+                        self.remove_edge_at(ordinal, at);
                     }
                 }
             }
@@ -283,6 +285,69 @@ impl RetainedCache {
         self.camera = CameraSnapshot::captures(input.camera, input.viewport);
         self.dirty_nodes.clear();
         true
+    }
+
+    /// Slot of `node` in `nodes`/`node_order`, or `None` when not cached.
+    fn node_slot(&self, node: NodeIndex) -> Option<usize> {
+        self.node_slots.get(&node).copied()
+    }
+
+    /// Appends a node entry, registering its slot in the index.
+    fn insert_node_entry(&mut self, node: NodeIndex, entry: PaintedNode) {
+        self.node_slots.insert(node, self.node_order.len());
+        self.node_order.push(node);
+        self.nodes.push(entry);
+    }
+
+    /// Drops a node entry and closes the gap in the slot index.
+    fn remove_node_at(&mut self, node: NodeIndex, slot: usize) {
+        self.node_order.remove(slot);
+        self.nodes.remove(slot);
+        for at in self.node_slots.values_mut() {
+            if *at > slot {
+                *at -= 1;
+            }
+        }
+        self.node_slots.remove(&node);
+    }
+
+    /// Slot of the pair ordinal in `edges`/`edge_ordinals`, if cached.
+    fn edge_slot(&self, ordinal: usize) -> Option<usize> {
+        self.edge_slots.get(&ordinal).copied()
+    }
+
+    /// Inserts an edge entry at `at`, shifting later slots in the index.
+    fn insert_edge_entry(
+        &mut self,
+        ordinal: usize,
+        at: usize,
+        entry: PaintedEdge,
+        arrow: Option<PaintedArrow>,
+    ) {
+        self.edge_ordinals.insert(at, ordinal);
+        self.edges.insert(at, entry);
+        if let Some(head) = arrow
+            && at <= self.arrows.len()
+        {
+            self.arrows.insert(at, head);
+        }
+        for (_, slot) in self.edge_slots.range_mut((ordinal + 1)..) {
+            *slot += 1;
+        }
+        self.edge_slots.insert(ordinal, at);
+    }
+
+    /// Drops the edge entry at `at` and closes the gap in the slot index.
+    fn remove_edge_at(&mut self, ordinal: usize, at: usize) {
+        self.edge_ordinals.remove(at);
+        self.edges.remove(at);
+        if at < self.arrows.len() {
+            self.arrows.remove(at);
+        }
+        self.edge_slots.remove(&ordinal);
+        for (_, slot) in self.edge_slots.range_mut((ordinal + 1)..) {
+            *slot -= 1;
+        }
     }
 
     /// True when cached plans can be reused for these versions.

@@ -142,12 +142,12 @@ impl GraphWindow {
                 .viewport_to_world(self.viewport, viewport_rect.origin),
             self.camera.viewport_to_world(self.viewport, far),
         );
-        let positions = self.layout.read(cx).positions().clone();
+        let positions = self.layout.read(cx).positions();
         let version = self.layout.read(cx).positions_version();
-        self.refresh_spatial(&positions, version);
+        self.refresh_spatial(positions, version);
         let store = self.store.read(cx);
         let visible_nodes = nodes_in_rect(
-            &positions,
+            positions,
             &self.spatial,
             model_rect,
             NODE_HALF_EXTENT,
@@ -158,7 +158,7 @@ impl GraphWindow {
         .collect::<Vec<_>>();
         let mut nodes = visible_nodes;
         let view: &dyn GraphView = store;
-        let mut edges = edges_in_rect(view, &positions, model_rect, NODE_SIDE);
+        let mut edges = edges_in_rect(view, positions, model_rect, NODE_SIDE);
         if self.lod != DetailLevel::Minimal {
             let camera = self.camera;
             let viewport = self.viewport;

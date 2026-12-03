@@ -69,9 +69,9 @@ impl GraphWindow {
                     let viewport_point = Self::viewport_point(event.position);
                     let additive = event.modifiers.shift;
                     let world = this.camera.viewport_to_world(this.viewport, viewport_point);
-                    let positions = this.layout.read(cx).positions().clone();
+                    let positions = this.layout.read(cx).positions();
                     let version = this.layout.read(cx).positions_version();
-                    this.refresh_spatial(&positions, version);
+                    this.refresh_spatial(positions, version);
                     let locks = this.locks;
                     let mode = this.select_mode;
                     let click_count = event.click_count;
@@ -81,7 +81,7 @@ impl GraphWindow {
                             press_hit_compound(
                                 world,
                                 store,
-                                &positions,
+                                positions,
                                 NODE_HALF_EXTENT,
                                 this.hit_radius(),
                             )
@@ -95,7 +95,7 @@ impl GraphWindow {
                         } else {
                             press_hit_shaped(
                                 world,
-                                &positions,
+                                positions,
                                 &this.spatial,
                                 this.hit_radius(),
                                 |node| this.node_shape(cx, node),
@@ -177,23 +177,23 @@ impl GraphWindow {
                     cx.notify();
                 } else {
                     let world = this.camera.viewport_to_world(this.viewport, viewport_point);
-                    let positions = this.layout.read(cx).positions().clone();
+                    let positions = this.layout.read(cx).positions();
                     let version = this.layout.read(cx).positions_version();
-                    this.refresh_spatial(&positions, version);
+                    this.refresh_spatial(positions, version);
                     let hovered = {
                         let store = this.store.read(cx);
                         if store.has_compound() {
                             press_hit_compound(
                                 world,
                                 store,
-                                &positions,
+                                positions,
                                 NODE_HALF_EXTENT,
                                 this.hit_radius(),
                             )
                         } else {
                             hover_node_shaped(
                                 world,
-                                &positions,
+                                positions,
                                 &this.spatial,
                                 this.hit_radius(),
                                 |node| this.node_shape(cx, node),
