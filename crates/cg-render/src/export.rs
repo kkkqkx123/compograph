@@ -11,6 +11,7 @@ use compograph_graph::{NodeIndex, Positions};
 use compograph_types::{Point2, Rect, Vec2};
 
 use crate::camera::Camera;
+use crate::image::ImageCache;
 use crate::lod::DetailLevel;
 use crate::raster::{LabelOverlays, rasterize_with_labels};
 use crate::style::{EdgeStyle, NodeStyle};
@@ -200,6 +201,9 @@ pub struct ExportSnapshot {
     pub viewport: Vec2,
     pub aggregate: bool,
     pub waypoints: WaypointStore,
+    /// Decoded pixels referenced by the node image specs, cloned so the
+    /// background task can rasterize without the live application cache.
+    pub images: ImageCache,
 }
 
 /// Builds scaled plans for `scope` and renders them to a flat RGB buffer.
@@ -301,6 +305,7 @@ pub fn export_pixels(
         &scale_nodes(&nodes, request.scale),
         &scale_edges(&edges, request.scale),
         &scale_arrows(&arrows, request.scale),
+        &snapshot.images,
         [24, 28, 36],
         LabelOverlays {
             nodes: &scale_labels(&node_labels, request.scale),
@@ -360,6 +365,7 @@ mod tests {
             viewport: Vec2::new(100.0, 50.0),
             aggregate: false,
             waypoints: WaypointStore::new(),
+            images: ImageCache::new(),
         };
         let request = ExportRequest {
             scope: ExportScope::Viewport,
@@ -390,6 +396,7 @@ mod tests {
                     viewport: Vec2::new(100.0, 50.0),
                     aggregate: false,
                     waypoints: WaypointStore::new(),
+                    images: ImageCache::new(),
                 },
             )
             .is_none()
@@ -416,6 +423,7 @@ mod tests {
             viewport: Vec2::new(100.0, 100.0),
             aggregate: false,
             waypoints: WaypointStore::new(),
+            images: ImageCache::new(),
         };
         let request = ExportRequest {
             scope: ExportScope::Viewport,
@@ -434,5 +442,50 @@ mod tests {
         assert_eq!((width, height), (100, 100));
         assert_ne!(bare, drawn);
         assert!(drawn.iter().any(|byte| *byte > 40));
+    }
+
+    #[test]
+    fn export_draws_ready_node_images() {
+        use crate::image::{ImageFit, NodeImage};
+        use crate::style::NodeStyle;
+
+        let path = "/tmp/export-node.png";
+        let mut positions = Positions::new();
+        positions.insert(NodeIndex::new(0), Point2::new(0.0, 0.0));
+        let mut node_styles = HashMap::new();
+        node_styles.insert(
+            NodeIndex::new(0),
+            NodeStyle {
+                image: Some(NodeImage::new(path, ImageFit::Contain)),
+                ..NodeStyle::default()
+            },
+        );
+        let mut images = ImageCache::new();
+        assert!(images.request(&NodeImage::new(path, ImageFit::Contain)));
+        let red = std::sync::Arc::from(vec![255u8, 0, 0, 255]);
+        assert!(images.resolve(path, 1, 1, red));
+        let snapshot = ExportSnapshot {
+            node_ids: vec![NodeIndex::new(0)],
+            pairs: Vec::new(),
+            positions,
+            node_styles,
+            edge_styles: HashMap::new(),
+            node_texts: HashMap::new(),
+            edge_texts: HashMap::new(),
+            camera: Camera::new(Point2::new(0.0, 0.0), 1.0),
+            viewport: Vec2::new(100.0, 100.0),
+            aggregate: false,
+            waypoints: WaypointStore::new(),
+            images,
+        };
+        let request = ExportRequest {
+            scope: ExportScope::Viewport,
+            scale: 1.0,
+            viewport: Vec2::new(100.0, 100.0),
+        };
+        let (pixels, width, _) =
+            export_pixels(ExportScope::Viewport, request, &snapshot).expect("exports");
+        let center = ((50 * width + 50) * 3) as usize;
+        assert_eq!(&pixels[center..center + 3], &[255, 0, 0]);
     }
 }

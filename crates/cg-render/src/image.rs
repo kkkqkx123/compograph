@@ -2,12 +2,33 @@
 //!
 //! The style layer owns the image specification and the plan layer carries it
 //! to the canvas. This module owns the specification, the fit modes, the
-//! cache state machine and the fit geometry, so loading policy and math stay
-//! in one place while painting keeps its solid fallback.
+//! cache state machine, the decoded pixels and the fit geometry, so loading
+//! policy and math stay in one place while painting keeps its solid fallback.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use compograph_types::{Point2, Rect, Vec2};
+
+/// Largest accepted side of a decoded image, in pixels.
+pub const MAX_IMAGE_SIDE: u32 = 8192;
+
+/// Largest accepted decoded image, in bytes of non-premultiplied RGBA.
+pub const MAX_IMAGE_BYTES: usize = 256 * 1024 * 1024;
+
+/// Stable FNV-1a hash of the stored path bytes.
+///
+/// Paint commands reference an image by this key, so hosts can index their
+/// native textures without the kernel leaking paths or framework types.
+/// The hash reads the path exactly as stored; normalization stays out.
+pub fn image_key(path: &str) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in path.as_bytes() {
+        hash ^= *byte as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
 
 /// How a decoded image fills the node body.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -66,27 +87,51 @@ pub struct ImageEntry {
     pub fit: ImageFit,
     pub status: ImageStatus,
     pub diagnostic: Option<String>,
+    key: u64,
+    pixels: Option<Arc<[u8]>>,
 }
 
 impl ImageEntry {
-    fn pending(fit: ImageFit) -> Self {
+    fn pending(path: &str, fit: ImageFit) -> Self {
         Self {
             width: 0,
             height: 0,
             fit,
             status: ImageStatus::Pending,
             diagnostic: None,
+            key: image_key(path),
+            pixels: None,
         }
+    }
+
+    /// Stable paint key of the path this entry was registered for.
+    pub fn key(&self) -> u64 {
+        self.key
+    }
+
+    /// Decoded non-premultiplied RGBA rows, top down, when ready.
+    pub fn pixels(&self) -> Option<&[u8]> {
+        self.pixels.as_deref()
+    }
+
+    /// Marks the entry failed and drops its pixels, reporting whether the
+    /// state moved.
+    fn reject(&mut self, reason: impl Into<String>) -> bool {
+        let moved = self.status != ImageStatus::Failed || self.pixels.is_some();
+        self.status = ImageStatus::Failed;
+        self.diagnostic = Some(reason.into());
+        self.pixels = None;
+        moved
     }
 }
 
 /// Local-file image cache keyed by path.
 ///
-/// The cache tracks loading state only; pixel decoding arrives through
-/// [`ImageCache::resolve`] from the async loader and failures through
-/// [`ImageCache::fail`]. Repeated requests for a known path hit without
-/// re-decoding. Notifications stay with the caller: resolve and fail report
-/// whether the caller should repaint once.
+/// The cache tracks loading state and decoded pixels; decoding arrives
+/// through [`ImageCache::resolve`] from the application layer and failures
+/// through [`ImageCache::fail`]. Repeated requests for a known path hit
+/// without re-decoding. Notifications stay with the caller: resolve and fail
+/// report whether the caller should repaint once.
 #[derive(Clone, Debug, Default)]
 pub struct ImageCache {
     entries: HashMap<String, ImageEntry>,
@@ -110,28 +155,46 @@ impl ImageCache {
         if self.entries.contains_key(&image.path) {
             return false;
         }
-        self.entries
-            .insert(image.path.clone(), ImageEntry::pending(image.fit));
+        self.entries.insert(
+            image.path.clone(),
+            ImageEntry::pending(&image.path, image.fit),
+        );
         true
     }
 
-    /// Marks `path` decoded with its pixel size, reporting true when the
+    /// Marks `path` decoded with its size and pixels, reporting true when the
     /// state moved and the caller should repaint once.
-    pub fn resolve(&mut self, path: &str, width: u32, height: u32) -> bool {
+    ///
+    /// Decodes outside the accepted limits fail the entry instead of being
+    /// stored, so hosts never allocate an oversized texture.
+    pub fn resolve(&mut self, path: &str, width: u32, height: u32, pixels: Arc<[u8]>) -> bool {
         let Some(entry) = self.entries.get_mut(path) else {
             return false;
         };
+        let expected = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|pixels| pixels.checked_mul(4));
         if width == 0 || height == 0 {
-            entry.status = ImageStatus::Failed;
-            entry.diagnostic = Some("decoded image has no pixels".to_string());
-            return true;
+            return entry.reject("decoded image has no pixels");
         }
-        let moved =
-            entry.status != ImageStatus::Ready || entry.width != width || entry.height != height;
+        if width > MAX_IMAGE_SIDE || height > MAX_IMAGE_SIDE {
+            return entry.reject("decoded image exceeds the side limit");
+        }
+        if expected != Some(pixels.len()) || pixels.len() > MAX_IMAGE_BYTES {
+            return entry.reject("decoded image exceeds the pixel limits");
+        }
+        let moved = entry.status != ImageStatus::Ready
+            || entry.width != width
+            || entry.height != height
+            || entry
+                .pixels
+                .as_ref()
+                .is_none_or(|current| !Arc::ptr_eq(current, &pixels));
         entry.width = width;
         entry.height = height;
         entry.status = ImageStatus::Ready;
         entry.diagnostic = None;
+        entry.pixels = Some(pixels);
         moved
     }
 
@@ -141,14 +204,16 @@ impl ImageCache {
         let Some(entry) = self.entries.get_mut(path) else {
             return false;
         };
-        let already_failed = entry.status == ImageStatus::Failed;
-        entry.status = ImageStatus::Failed;
-        entry.diagnostic = Some(reason.into());
-        !already_failed
+        entry.reject(reason)
     }
 
     pub fn get(&self, path: &str) -> Option<&ImageEntry> {
         self.entries.get(path)
+    }
+
+    /// Entry registered under the stable paint key, if any.
+    pub fn entry_by_key(&self, key: u64) -> Option<&ImageEntry> {
+        self.entries.values().find(|entry| entry.key == key)
     }
 
     /// True when `path` holds decoded pixels ready to paint.
@@ -238,9 +303,17 @@ mod tests {
     fn resolve_and_fail_each_notify_once() {
         let mut cache = ImageCache::new();
         assert!(cache.request(&image("/tmp/a.png", ImageFit::Contain)));
-        assert!(cache.resolve("/tmp/a.png", 40, 20));
+        let pixels: Arc<[u8]> = vec![0u8; 40 * 20 * 4].into();
+        assert!(cache.resolve("/tmp/a.png", 40, 20, pixels.clone()));
         assert!(cache.is_ready("/tmp/a.png"));
-        assert!(!cache.resolve("/tmp/a.png", 40, 20));
+        assert_eq!(
+            cache
+                .get("/tmp/a.png")
+                .and_then(|e| e.pixels())
+                .map(<[u8]>::len),
+            Some(3200)
+        );
+        assert!(!cache.resolve("/tmp/a.png", 40, 20, pixels));
         assert!(cache.request(&image("/tmp/b.png", ImageFit::Contain)));
         assert!(cache.fail("/tmp/b.png", "missing file"));
         assert_eq!(cache.diagnostic("/tmp/b.png"), Some("missing file"));
@@ -252,9 +325,37 @@ mod tests {
     fn zero_sized_decodes_fall_back() {
         let mut cache = ImageCache::new();
         assert!(cache.request(&image("/tmp/z.png", ImageFit::Contain)));
-        assert!(cache.resolve("/tmp/z.png", 0, 0));
+        assert!(cache.resolve("/tmp/z.png", 0, 0, Arc::from(Vec::new())));
         assert!(!cache.is_ready("/tmp/z.png"));
         assert!(cache.diagnostic("/tmp/z.png").is_some());
+    }
+
+    #[test]
+    fn mismatched_or_oversized_pixel_buffers_fail() {
+        let mut cache = ImageCache::new();
+        assert!(cache.request(&image("/tmp/m.png", ImageFit::Contain)));
+        assert!(cache.resolve("/tmp/m.png", 4, 4, Arc::from(vec![0u8; 4])));
+        assert!(!cache.is_ready("/tmp/m.png"));
+        assert!(cache.request(&image("/tmp/tall.png", ImageFit::Contain)));
+        assert!(cache.resolve(
+            "/tmp/tall.png",
+            MAX_IMAGE_SIDE + 1,
+            1,
+            Arc::from(vec![0u8; 4]),
+        ));
+        assert!(!cache.is_ready("/tmp/tall.png"));
+    }
+
+    #[test]
+    fn paint_keys_are_stable_and_entry_lookup_matches_them() {
+        assert_eq!(image_key("/tmp/a.png"), image_key("/tmp/a.png"));
+        assert_ne!(image_key("/tmp/a.png"), image_key("/tmp/b.png"));
+        let mut cache = ImageCache::new();
+        assert!(cache.request(&image("/tmp/a.png", ImageFit::Contain)));
+        let key = image_key("/tmp/a.png");
+        assert_eq!(cache.get("/tmp/a.png").map(ImageEntry::key), Some(key));
+        assert!(cache.entry_by_key(key).is_some());
+        assert!(cache.entry_by_key(image_key("/tmp/missing.png")).is_none());
     }
 
     #[test]

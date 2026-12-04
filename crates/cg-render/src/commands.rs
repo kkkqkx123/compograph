@@ -14,6 +14,7 @@
 use compograph_types::Point2;
 
 use crate::appearance::GraphTokens;
+use crate::image::{ImageCache, ImageStatus, fit_rect, image_key, node_bounds};
 use crate::label_plan::{PaintedEdgeLabel, PaintedLabel};
 use crate::shapes::NodeShape;
 use crate::style::NodeFill;
@@ -83,6 +84,23 @@ pub enum PaintCommand {
         fill: PaintFill,
         opacity: f32,
     },
+    /// Node background image at its resolved fit rectangle.
+    ///
+    /// The key addresses decoded bytes owned by the kernel [`ImageCache`];
+    /// hosts keep their own native texture indexed by the same key. The
+    /// kernel bakes the fit mode into the rectangle, so hosts draw it as is.
+    /// The clip rectangle is the square node body: cover images are larger
+    /// than it and must be cropped there. Opacity is a multiplier on the
+    /// image alpha; hosts whose primitive has no alpha input draw the image
+    /// opaque.
+    Image {
+        key: u64,
+        rect_origin: Point2,
+        rect_size: Point2,
+        clip_origin: Point2,
+        clip_size: Point2,
+        opacity: f32,
+    },
     /// Anchor-positioned single text block; alignment and fonts are the
     /// adapter's job.
     Text {
@@ -110,8 +128,15 @@ pub struct ResolvedPlans {
 /// Translates resolved plans into framework-agnostic paint commands.
 ///
 /// Draw order matches the canvas contract: containers, then edges, then
-/// arrowheads, then nodes, then labels, then the rubber band.
-pub fn emit_paint(plans: &ResolvedPlans, tokens: &GraphTokens, out: &mut Vec<PaintCommand>) {
+/// arrowheads, then nodes, then labels, then the rubber band. Images are
+/// emitted only for square nodes whose decoded pixels are ready; every other
+/// case keeps the solid fill and emits nothing extra.
+pub fn emit_paint(
+    plans: &ResolvedPlans,
+    images: &ImageCache,
+    tokens: &GraphTokens,
+    out: &mut Vec<PaintCommand>,
+) {
     for container in &plans.containers {
         out.push(PaintCommand::Quad {
             rect_origin: container.rect.origin,
@@ -191,6 +216,7 @@ pub fn emit_paint(plans: &ResolvedPlans, tokens: &GraphTokens, out: &mut Vec<Pai
                     radius: 0.0,
                     opacity: node.opacity,
                 });
+                push_node_image(node, images, out);
                 out.push(PaintCommand::Outline {
                     points: square_loop(node.origin, node.side),
                     width: node.stroke_width,
@@ -244,6 +270,31 @@ pub fn emit_paint(plans: &ResolvedPlans, tokens: &GraphTokens, out: &mut Vec<Pai
             closed: true,
         });
     }
+}
+
+/// Emits the background image of a square node when the cache holds its
+/// decoded pixels. Missing, pending and failed entries stay with the solid
+/// fill that was already emitted, so no placeholder or error reaches hosts.
+fn push_node_image(node: &PaintedNode, images: &ImageCache, out: &mut Vec<PaintCommand>) {
+    let Some(spec) = &node.image else {
+        return;
+    };
+    let Some(entry) = images.get(&spec.path) else {
+        return;
+    };
+    if entry.status != ImageStatus::Ready || entry.pixels().is_none() {
+        return;
+    }
+    let bounds = node_bounds(node.origin, node.side);
+    let image_rect = fit_rect(bounds, entry.width, entry.height, spec.fit);
+    out.push(PaintCommand::Image {
+        key: image_key(&spec.path),
+        rect_origin: image_rect.origin,
+        rect_size: Point2::new(image_rect.size.x, image_rect.size.y),
+        clip_origin: bounds.origin,
+        clip_size: Point2::new(bounds.size.x, bounds.size.y),
+        opacity: node.opacity,
+    });
 }
 
 /// Opacity of the rubber-band fill quad; the token carries `0xRRGGBB` only.
@@ -318,6 +369,7 @@ fn square_loop(origin: Point2, side: f32) -> Vec<Point2> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::image::NodeImage;
     use crate::view::plans::PaintedRubberBand;
     use compograph_graph::NodeIndex;
     use compograph_types::Vec2;
@@ -350,19 +402,131 @@ mod tests {
             ..ResolvedPlans::default()
         };
         let mut out = Vec::new();
-        emit_paint(&plans, &GraphTokens::light(), &mut out);
+        emit_paint(&plans, &ImageCache::new(), &GraphTokens::light(), &mut out);
         assert_eq!(out.len(), 1);
         match &out[0] {
-            PaintCommand::Curve {
-                ctrl_a,
-                ctrl_b,
-                ..
-            } => {
+            PaintCommand::Curve { ctrl_a, ctrl_b, .. } => {
                 assert_eq!(*ctrl_a, Some(Point2::new(1.0, 2.0)));
                 assert_eq!(*ctrl_b, Some(Point2::new(3.0, 4.0)));
             }
             other => panic!("expected curve, got {other:?}"),
         }
+    }
+
+    fn square_node(image: Option<NodeImage>) -> PaintedNode {
+        PaintedNode {
+            id: NodeIndex::new(0),
+            origin: Point2::new(10.0, 20.0),
+            side: 24.0,
+            fill: crate::style::NodeFill::solid(0xFF0000),
+            stroke: 0x000000,
+            stroke_width: 1.0,
+            opacity: 0.5,
+            shape: crate::shapes::NodeShape::Square,
+            points: Vec::new(),
+            image,
+        }
+    }
+
+    fn ready_cache(path: &str, width: u32, height: u32) -> ImageCache {
+        let mut cache = ImageCache::new();
+        assert!(cache.request(&NodeImage::new(path, crate::image::ImageFit::Contain)));
+        let pixels = std::sync::Arc::from(vec![0u8; (width * height * 4) as usize]);
+        assert!(cache.resolve(path, width, height, pixels));
+        cache
+    }
+
+    #[test]
+    fn ready_square_image_emits_between_fill_and_stroke() {
+        let path = "/tmp/node.png";
+        let image = NodeImage::new(path, crate::image::ImageFit::Contain);
+        let plans = ResolvedPlans {
+            nodes: vec![square_node(Some(image))],
+            ..ResolvedPlans::default()
+        };
+        let cache = ready_cache(path, 40, 20);
+        let mut out = Vec::new();
+        emit_paint(&plans, &cache, &GraphTokens::light(), &mut out);
+        assert!(matches!(&out[0], PaintCommand::Quad { .. }));
+        match &out[1] {
+            PaintCommand::Image {
+                key,
+                rect_origin,
+                rect_size,
+                clip_origin,
+                clip_size,
+                opacity,
+            } => {
+                assert_eq!(*key, image_key(path));
+                assert_eq!(*rect_origin, Point2::new(10.0, 26.0));
+                assert_eq!(*rect_size, Point2::new(24.0, 12.0));
+                assert_eq!(*clip_origin, Point2::new(10.0, 20.0));
+                assert_eq!(*clip_size, Point2::new(24.0, 24.0));
+                assert!((*opacity - 0.5).abs() < 1e-6);
+            }
+            other => panic!("expected image, got {other:?}"),
+        }
+        assert!(matches!(&out[2], PaintCommand::Outline { .. }));
+    }
+
+    #[test]
+    fn image_is_skipped_when_missing_pending_failed_or_non_square() {
+        let path = "/tmp/node.png";
+        let spec = NodeImage::new(path, crate::image::ImageFit::Cover);
+        let emit = |node: PaintedNode, cache: &ImageCache| {
+            let plans = ResolvedPlans {
+                nodes: vec![node],
+                ..ResolvedPlans::default()
+            };
+            let mut out = Vec::new();
+            emit_paint(&plans, cache, &GraphTokens::light(), &mut out);
+            out
+        };
+        let empty = ImageCache::new();
+        assert!(
+            !emit(square_node(Some(spec.clone())), &empty)
+                .iter()
+                .any(is_image)
+        );
+
+        let mut pending = ImageCache::new();
+        assert!(pending.request(&spec));
+        assert!(
+            !emit(square_node(Some(spec.clone())), &pending)
+                .iter()
+                .any(is_image)
+        );
+
+        let mut failed = ImageCache::new();
+        assert!(failed.request(&spec));
+        assert!(failed.fail(path, "missing file"));
+        assert!(
+            !emit(square_node(Some(spec.clone())), &failed)
+                .iter()
+                .any(is_image)
+        );
+
+        let mut shaped = square_node(Some(spec));
+        shaped.shape = crate::shapes::NodeShape::Circle;
+        shaped.points = vec![
+            Point2::new(10.0, 20.0),
+            Point2::new(34.0, 20.0),
+            Point2::new(22.0, 44.0),
+        ];
+        assert!(
+            !emit(shaped, &ready_cache(path, 40, 20))
+                .iter()
+                .any(is_image)
+        );
+        assert!(
+            !emit(square_node(None), &ready_cache(path, 40, 20))
+                .iter()
+                .any(is_image)
+        );
+    }
+
+    fn is_image(command: &PaintCommand) -> bool {
+        matches!(command, PaintCommand::Image { .. })
     }
 
     #[test]
@@ -375,11 +539,9 @@ mod tests {
             ..ResolvedPlans::default()
         };
         let mut out = Vec::new();
-        emit_paint(&plans, &GraphTokens::light(), &mut out);
+        emit_paint(&plans, &ImageCache::new(), &GraphTokens::light(), &mut out);
         match &out[0] {
-            PaintCommand::Quad {
-                fill, opacity, ..
-            } => {
+            PaintCommand::Quad { fill, opacity, .. } => {
                 assert_eq!(*fill, PaintFill::Solid(0x4a9eff));
                 assert!((*opacity - 34.0 / 255.0).abs() < 1e-6);
             }

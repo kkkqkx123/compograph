@@ -7,12 +7,13 @@
 use compograph_geometry::{
     BEZIER_HIT_SAMPLES, point_in_polygon, sample_cubic_bezier, sample_quadratic_bezier,
 };
-use compograph_types::Point2;
+use compograph_types::{Point2, Rect};
 
 use super::view::{PaintedArrow, PaintedEdge, PaintedNode};
 use crate::glyph::{
     GLYPH_ADVANCE, GLYPH_HEIGHT, GLYPH_LINE_ADVANCE, GLYPH_WIDTH, glyph_rows, is_printable_ascii,
 };
+use crate::image::{ImageCache, ImageStatus, fit_rect, node_bounds};
 use crate::style::NodeFill;
 use crate::text::{LabelAlign, LabelBackground, PaintedEdgeLabel, PaintedLabel, split_label_lines};
 
@@ -47,6 +48,7 @@ pub fn rasterize(
     nodes: &[PaintedNode],
     edges: &[PaintedEdge],
     arrows: &[PaintedArrow],
+    images: &ImageCache,
     background: [u8; 3],
 ) -> Vec<u8> {
     rasterize_with_labels(
@@ -55,6 +57,7 @@ pub fn rasterize(
         nodes,
         edges,
         arrows,
+        images,
         background,
         LabelOverlays {
             nodes: &[],
@@ -79,12 +82,14 @@ pub struct LabelOverlays<'a> {
 /// the canvas, so export text lands where the canvas draws it. Glyphs come
 /// from the built-in bitmap font; characters outside printable ASCII render
 /// as solid fallback blocks.
+#[allow(clippy::too_many_arguments)]
 pub fn rasterize_with_labels(
     width: u32,
     height: u32,
     nodes: &[PaintedNode],
     edges: &[PaintedEdge],
     arrows: &[PaintedArrow],
+    images: &ImageCache,
     background: [u8; 3],
     labels: LabelOverlays<'_>,
 ) -> Vec<u8> {
@@ -111,6 +116,22 @@ pub fn rasterize_with_labels(
                 );
             } else {
                 canvas.fill_rect_gradient(node.origin, node.side, &node.fill, node.opacity);
+            }
+            if let Some(spec) = &node.image
+                && let Some(entry) = images.get(&spec.path)
+                && entry.status == ImageStatus::Ready
+                && let Some(pixels) = entry.pixels()
+            {
+                let bounds = node_bounds(node.origin, node.side);
+                let rect = fit_rect(bounds, entry.width, entry.height, spec.fit);
+                canvas.fill_image(
+                    rect,
+                    bounds,
+                    entry.width,
+                    entry.height,
+                    pixels,
+                    node.opacity,
+                );
             }
             if node.stroke_width > 0.0 {
                 let origin = node.origin;
@@ -276,6 +297,63 @@ impl Image {
             self.pixels[at] = rgb[0];
             self.pixels[at + 1] = rgb[1];
             self.pixels[at + 2] = rgb[2];
+        }
+    }
+
+    /// Composites a decoded RGBA image into `rect` with nearest-neighbor
+    /// sampling, matching the unfiltered host scale path.
+    ///
+    /// Pixels outside `clip` and the canvas are dropped, so a cover image is
+    /// cropped to the square node body. Source alpha is multiplied by the
+    /// node opacity before blending. The kernel guarantees the pixel buffer
+    /// is `width * height * 4` bytes.
+    fn fill_image(
+        &mut self,
+        rect: Rect,
+        clip: Rect,
+        image_width: u32,
+        image_height: u32,
+        rgba: &[u8],
+        opacity: f32,
+    ) {
+        let alpha = opacity.clamp(0.0, 1.0);
+        if alpha <= 0.0
+            || image_width == 0
+            || image_height == 0
+            || rect.size.x <= 0.0
+            || rect.size.y <= 0.0
+        {
+            return;
+        }
+        let x0 = rect.origin.x.max(clip.origin.x).floor() as i32;
+        let y0 = rect.origin.y.max(clip.origin.y).floor() as i32;
+        let x1 = (rect.origin.x + rect.size.x)
+            .min(clip.origin.x + clip.size.x)
+            .ceil() as i32;
+        let y1 = (rect.origin.y + rect.size.y)
+            .min(clip.origin.y + clip.size.y)
+            .ceil() as i32;
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let u = ((x as f32 + 0.5 - rect.origin.x) / rect.size.x).clamp(0.0, 1.0);
+                let v = ((y as f32 + 0.5 - rect.origin.y) / rect.size.y).clamp(0.0, 1.0);
+                let source_x = ((u * image_width as f32) as u32).min(image_width - 1);
+                let source_y = ((v * image_height as f32) as u32).min(image_height - 1);
+                let at = (source_y as usize * image_width as usize + source_x as usize) * 4;
+                let Some(pixel) = rgba.get(at..at + 4) else {
+                    continue;
+                };
+                let pixel_alpha = pixel[3] as f32 / 255.0 * alpha;
+                if pixel_alpha <= 0.0 {
+                    continue;
+                }
+                let rgb = [pixel[0], pixel[1], pixel[2]];
+                if pixel_alpha >= 1.0 {
+                    self.plot(x, y, rgb);
+                } else {
+                    self.blend(x, y, rgb, pixel_alpha);
+                }
+            }
         }
     }
 
@@ -572,7 +650,7 @@ mod tests {
             arrow_scale: 1.0,
         }];
         let arrows: Vec<PaintedArrow> = Vec::new();
-        let pixels = rasterize(2, 1, &[], &edges, &arrows, [0, 0, 0]);
+        let pixels = rasterize(2, 1, &[], &edges, &arrows, &ImageCache::new(), [0, 0, 0]);
         assert_eq!(&pixels[0..3], &[128, 128, 128]);
     }
 
@@ -610,7 +688,15 @@ mod tests {
             arrow_scale: 1.0,
         }];
         let arrows: Vec<PaintedArrow> = Vec::new();
-        let pixels = rasterize(10, 10, &nodes, &edges, &arrows, [0, 0, 0]);
+        let pixels = rasterize(
+            10,
+            10,
+            &nodes,
+            &edges,
+            &arrows,
+            &ImageCache::new(),
+            [0, 0, 0],
+        );
         assert_eq!(pixels.len(), 10 * 10 * 3);
         let node_at = (2 * 10 + 2) * 3;
         assert_eq!(&pixels[node_at..node_at + 3], &[255, 0, 0]);
@@ -635,12 +721,55 @@ mod tests {
             points: vec![],
             image: None,
         }];
-        let pixels = rasterize(10, 10, &nodes, &[], &[], [0, 0, 0]);
+        let pixels = rasterize(10, 10, &nodes, &[], &[], &ImageCache::new(), [0, 0, 0]);
         let left = (5 * 10) * 3;
         let right = (5 * 10 + 9) * 3;
         assert!(pixels[left] < 64);
         assert!(pixels[right] > 192);
         let middle = (5 * 10 + 5) * 3;
         assert!((pixels[middle] as i16 - 128).abs() < 24);
+    }
+
+    #[test]
+    fn ready_image_replaces_the_node_fill_and_scales_nearest() {
+        use crate::image::{ImageFit, NodeImage};
+        use crate::shapes::NodeShape;
+        use crate::view::PaintedNode;
+
+        let path = "/tmp/node.png";
+        let mut cache = ImageCache::new();
+        assert!(cache.request(&NodeImage::new(path, ImageFit::Contain)));
+        let mut rgba = vec![0u8; 8];
+        rgba[0..4].copy_from_slice(&[255, 0, 0, 255]);
+        rgba[4..8].copy_from_slice(&[0, 255, 0, 255]);
+        assert!(cache.resolve(path, 2, 1, rgba.into()));
+
+        let nodes = vec![PaintedNode {
+            id: NodeIndex::new(0),
+            origin: Point2::new(0.0, 0.0),
+            side: 10.0,
+            fill: NodeFill::solid(0x0000FF),
+            stroke: 0x000000,
+            stroke_width: 0.0,
+            opacity: 1.0,
+            shape: NodeShape::Square,
+            points: Vec::new(),
+            image: Some(NodeImage::new(path, ImageFit::Contain)),
+        }];
+        let pixels = rasterize(10, 10, &nodes, &[], &[], &cache, [0, 0, 0]);
+        let left = (5 * 10) * 3;
+        let right = (5 * 10 + 9) * 3;
+        assert_eq!(&pixels[left..left + 3], &[255, 0, 0]);
+        assert_eq!(&pixels[right..right + 3], &[0, 255, 0]);
+
+        let cover = vec![PaintedNode {
+            image: Some(NodeImage::new(path, ImageFit::Cover)),
+            ..nodes[0].clone()
+        }];
+        let pixels = rasterize(24, 10, &cover, &[], &[], &cache, [0, 0, 0]);
+        let inside = (5 * 24) * 3;
+        let outside = (5 * 24 + 12) * 3;
+        assert_eq!(&pixels[inside..inside + 3], &[255, 0, 0]);
+        assert_eq!(&pixels[outside..outside + 3], &[0, 0, 0]);
     }
 }

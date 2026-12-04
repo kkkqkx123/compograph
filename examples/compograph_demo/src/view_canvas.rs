@@ -53,6 +53,7 @@ impl GraphWindow {
                 labels,
                 edge_labels,
                 rubber_band,
+                &self.images,
                 &tokens,
             ))
             .when(hovering && hover_text.is_some(), |canvas| {

@@ -6,15 +6,16 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 use std::time::Instant;
 
 use compograph_graph::{DataValue, GraphStore, GraphView, NodeIndex, Positions};
 use compograph_interact::NODE_HALF_EXTENT;
 use compograph_render::{
-    CacheVersions, DetailLevel, EdgePaintOptions, EdgeStyle, FrameSample, NodeDataTables,
-    NodeShape, NodeStyle, PaintedArrow, PaintedContainer, PaintedEdge, PaintedEdgeLabel,
-    PaintedLabel, PaintedNode, PaintedRubberBand, PlanCounts, RefreshInput, StoredPlans,
-    all_compound_bounds, clip_painted_edge, edge_ordinals_for, graph_bounds,
+    CacheVersions, DetailLevel, EdgePaintOptions, EdgeStyle, FrameSample, ImageCache,
+    NodeDataTables, NodeImage, NodeShape, NodeStyle, PaintedArrow, PaintedContainer, PaintedEdge,
+    PaintedEdgeLabel, PaintedLabel, PaintedNode, PaintedRubberBand, PlanCounts, RefreshInput,
+    StoredPlans, all_compound_bounds, clip_painted_edge, edge_ordinals_for, graph_bounds,
     paint_arrows_for_level, paint_edge_labels_for, paint_edges_for_with_waypoints,
     paint_labels_for, paint_nodes_for_level, visible_node_ids, world_viewport_rect,
 };
@@ -370,11 +371,8 @@ impl GraphWindow {
             (nodes, edges, arrows)
         };
         for node in &nodes {
-            if let Some(spec) = node.image.clone()
-                && self.images.request(&spec)
-                && !std::path::Path::new(&spec.path).exists()
-            {
-                self.images.fail(&spec.path, "missing file");
+            if let Some(spec) = &node.image {
+                load_node_image(&mut self.images, spec);
             }
         }
         // Labels are planned from the visible node plan every frame rather than
@@ -420,4 +418,47 @@ impl GraphWindow {
             rubber_band,
         }
     }
+}
+
+/// Registers and decodes one supported local image on first request.
+///
+/// Decoding runs synchronously on the frame that first sees the image; the
+/// cache keeps the bytes afterwards, so later frames only read them. Missing
+/// files, unsupported formats and decodes over the cache limits fail the
+/// entry, and painting falls back to the solid fill without retrying.
+pub(crate) fn load_node_image(cache: &mut ImageCache, spec: &NodeImage) {
+    if !cache.request(spec) {
+        return;
+    }
+    match decode_node_image(&spec.path) {
+        Ok((width, height, pixels)) => {
+            cache.resolve(&spec.path, width, height, pixels);
+        }
+        Err(reason) => {
+            cache.fail(&spec.path, reason);
+        }
+    }
+}
+
+/// Decodes one PNG or JPEG file into non-premultiplied RGBA rows.
+///
+/// Formats with animation or markup semantics stay out of scope, matching the
+/// local-file-only contract of the image cache.
+fn decode_node_image(path: &str) -> Result<(u32, u32, Arc<[u8]>), String> {
+    let bytes = std::fs::read(path).map_err(|error| format!("read failed: {error}"))?;
+    let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|error| format!("format probe failed: {error}"))?;
+    if !matches!(
+        reader.format(),
+        Some(image::ImageFormat::Png | image::ImageFormat::Jpeg)
+    ) {
+        return Err("unsupported image format".to_string());
+    }
+    let decoded = reader
+        .decode()
+        .map_err(|error| format!("decode failed: {error}"))?;
+    let rgba = decoded.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    Ok((width, height, Arc::from(rgba.into_raw())))
 }

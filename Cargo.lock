@@ -1246,6 +1246,7 @@ dependencies = [
  "compograph-types",
  "gpui-component",
  "gpui-pre",
+ "image",
 ]
 
 [[package]]
@@ -1292,6 +1293,7 @@ dependencies = [
  "compograph-types",
  "gpui-component",
  "gpui-kit",
+ "image",
 ]
 
 [[package]]

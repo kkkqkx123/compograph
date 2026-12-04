@@ -40,6 +40,9 @@ compograph-render = { path = "crates/cg-render", version = "0.1.0" }
 compograph-types = { path = "crates/cg-types", version = "0.1.0" }
 
 gpui = { package = "gpui-pre", version = "=0.3.14" }
+# Decoding is an application concern: the kernel only stores RGBA bytes and
+# hosts transcode them into native textures.
+image = "0.25"
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14", features = [
     "font-kit",
     "wayland",

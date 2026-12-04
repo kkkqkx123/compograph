@@ -318,6 +318,12 @@ impl GraphWindow {
                 ),
             );
         }
+        for style in node_styles.values() {
+            if let Some(spec) = &style.image {
+                crate::frame_plans::load_node_image(&mut self.images, spec);
+            }
+        }
+        let images = self.images.clone();
         let positions = self.layout.read(cx).positions().clone();
         let waypoints = self.waypoints.clone();
         let mut node_texts = HashMap::new();
@@ -346,6 +352,7 @@ impl GraphWindow {
             viewport: self.viewport,
             aggregate: self.aggregate,
             waypoints,
+            images,
         };
         let request = ExportRequest {
             scope,

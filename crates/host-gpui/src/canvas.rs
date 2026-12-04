@@ -9,14 +9,20 @@
 //! Paint order follows the command buffer: containers, edges, arrowheads,
 //! nodes, labels, rubber band.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use compograph_types::Point2;
 use gpui::{
-    App, Background, Bounds, Font, Hsla, IntoElement, Pixels, Rgba, SharedString, TextAlign,
-    TextRun, Window, canvas, fill, linear_color_stop, linear_gradient, rgb,
+    App, Background, Bounds, Corners, Font, Hsla, IntoElement, Pixels, RenderImage, Rgba,
+    SharedString, TextAlign, TextRun, Window, canvas, fill, linear_color_stop, linear_gradient,
+    rgb,
 };
 
 use compograph_render::GraphTokens;
 use compograph_render::commands::{PaintCommand, PaintFill, ResolvedPlans, emit_paint};
+use compograph_render::image::{ImageCache, ImageStatus};
 use compograph_render::text::{PaintedEdgeLabel, PaintedLabel};
 use compograph_render::view::plans::{
     PaintedArrow, PaintedContainer, PaintedEdge, PaintedNode, PaintedRubberBand,
@@ -25,11 +31,12 @@ use compograph_render::view::plans::{
 /// Canvas element painting edges under arrows under nodes under labels.
 ///
 /// The element owns no layout or style state: callers pass fully resolved
-/// screen pixel plans plus theme tokens, which are first translated into
-/// paint commands and then painted. Labels are shaped through the window
-/// text system and centered on their anchor; edge labels paint above node
-/// labels so weight text stays readable on dense bundles. The closure
-/// receives owned commands so the element stays `'static`.
+/// screen pixel plans, the decoded image cache and theme tokens, which are
+/// first translated into paint commands and then painted. Labels are shaped
+/// through the window text system and centered on their anchor; edge labels
+/// paint above node labels so weight text stays readable on dense bundles.
+/// The closure receives owned commands and native textures so the element
+/// stays `'static`.
 #[allow(clippy::too_many_arguments)]
 pub fn graph_view(
     containers: Vec<PaintedContainer>,
@@ -39,6 +46,7 @@ pub fn graph_view(
     labels: Vec<PaintedLabel>,
     edge_labels: Vec<PaintedEdgeLabel>,
     rubber_band: Option<PaintedRubberBand>,
+    images: &ImageCache,
     tokens: &GraphTokens,
 ) -> impl IntoElement {
     let plans = ResolvedPlans {
@@ -51,19 +59,76 @@ pub fn graph_view(
         rubber_band,
     };
     let mut commands = Vec::new();
-    emit_paint(&plans, tokens, &mut commands);
+    emit_paint(&plans, images, tokens, &mut commands);
+    let textures = native_images(&commands, images);
     canvas(
         |_bounds: Bounds<Pixels>, _window: &mut Window, _cx: &mut App| {},
         move |_bounds: Bounds<Pixels>, (), window: &mut Window, cx: &mut App| {
             for command in &commands {
-                paint_command(command, window, cx);
+                paint_command(command, &textures, window, cx);
             }
         },
     )
 }
 
+// Native textures are indexed by the kernel image key. Transcoding happens
+// only when the cache reports different bytes for a key, so steady frames
+// reuse the same `RenderImage` handle. Entries are scoped to the paint thread
+// and replaced in place when a decode changes.
+thread_local! {
+    static NATIVE_IMAGES: RefCell<HashMap<u64, (usize, Arc<RenderImage>)>> =
+        RefCell::new(HashMap::new());
+}
+
+fn native_images(commands: &[PaintCommand], images: &ImageCache) -> HashMap<u64, Arc<RenderImage>> {
+    let mut textures = HashMap::new();
+    for command in commands {
+        let PaintCommand::Image { key, .. } = command else {
+            continue;
+        };
+        if textures.contains_key(key) {
+            continue;
+        }
+        let Some(entry) = images.entry_by_key(*key) else {
+            continue;
+        };
+        if entry.status != ImageStatus::Ready {
+            continue;
+        }
+        let Some(pixels) = entry.pixels() else {
+            continue;
+        };
+        if let Some(texture) = native_image(entry.key(), entry.width, entry.height, pixels) {
+            textures.insert(entry.key(), texture);
+        }
+    }
+    textures
+}
+
+fn native_image(key: u64, width: u32, height: u32, pixels: &[u8]) -> Option<Arc<RenderImage>> {
+    let pointer = pixels.as_ptr() as usize;
+    NATIVE_IMAGES.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some((cached_pointer, image)) = cache.get(&key)
+            && *cached_pointer == pointer
+        {
+            return Some(image.clone());
+        }
+        let buffer = image::RgbaImage::from_raw(width, height, pixels.to_vec())?;
+        let frame = image::Frame::new(buffer);
+        let image = Arc::new(RenderImage::new(vec![frame]));
+        cache.insert(key, (pointer, image.clone()));
+        Some(image)
+    })
+}
+
 /// Paints one translated command with gpui primitives.
-fn paint_command(command: &PaintCommand, window: &mut Window, cx: &mut App) {
+fn paint_command(
+    command: &PaintCommand,
+    images: &HashMap<u64, Arc<RenderImage>>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     match command {
         PaintCommand::Quad {
             rect_origin,
@@ -133,6 +198,34 @@ fn paint_command(command: &PaintCommand, window: &mut Window, cx: &mut App) {
             if let Ok(path) = body.build() {
                 window.paint_path(path, paint_background(fill, *opacity));
             }
+        }
+        PaintCommand::Image {
+            key,
+            rect_origin,
+            rect_size,
+            clip_origin,
+            clip_size,
+            ..
+        } => {
+            let Some(image) = images.get(key) else {
+                return;
+            };
+            let clip = Bounds {
+                origin: gpui::point(gpui::px(clip_origin.x), gpui::px(clip_origin.y)),
+                size: gpui::size(gpui::px(clip_size.x), gpui::px(clip_size.y)),
+            };
+            let image_bounds = Bounds {
+                origin: gpui::point(gpui::px(rect_origin.x), gpui::px(rect_origin.y)),
+                size: gpui::size(gpui::px(rect_size.x), gpui::px(rect_size.y)),
+            };
+            let _ = window.paint_image(
+                clip,
+                image_bounds,
+                Corners::default(),
+                image.clone(),
+                0,
+                false,
+            );
         }
         PaintCommand::Text {
             at,

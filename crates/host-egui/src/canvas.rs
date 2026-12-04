@@ -1,6 +1,7 @@
 use compograph_render::GraphTokens;
 use compograph_render::commands::{PaintCommand, PaintFill, ResolvedPlans, emit_paint};
 use compograph_render::convex_fill_pieces;
+use compograph_render::image::{ImageCache, ImageStatus};
 use compograph_render::text::{PaintedEdgeLabel, PaintedLabel, line_height, split_label_lines};
 use compograph_render::view::plans::{
     PaintedArrow, PaintedContainer, PaintedEdge, PaintedNode, PaintedRubberBand,
@@ -16,20 +17,21 @@ use compograph_types::Point2;
 pub fn paint_graph(
     painter: &egui::Painter,
     plans: &ResolvedPlans,
+    images: &ImageCache,
     tokens: &GraphTokens,
 ) {
     let mut commands = Vec::new();
-    emit_paint(plans, tokens, &mut commands);
+    emit_paint(plans, images, tokens, &mut commands);
     for command in &commands {
-        paint_command(painter, command);
+        paint_command(painter, command, images);
     }
 }
 
 /// Convenience wrapper for the common case: builds tokens from the UI and
 /// paints the given plans inside an egui `Ui`.
-pub fn show_graph(ui: &mut egui::Ui, plans: &ResolvedPlans) {
+pub fn show_graph(ui: &mut egui::Ui, plans: &ResolvedPlans, images: &ImageCache) {
     let tokens = crate::theme::from_ctx(ui.ctx());
-    paint_graph(ui.painter(), plans, &tokens);
+    paint_graph(ui.painter(), plans, images, &tokens);
 }
 
 /// Builds the resolved-plan container for one frame from its parts. The
@@ -66,7 +68,7 @@ pub fn hex_to_color(hex: u32, opacity: f32) -> egui::Color32 {
     egui::Color32::from_rgba_unmultiplied(r, g, b, alpha)
 }
 
-fn paint_command(painter: &egui::Painter, command: &PaintCommand) {
+fn paint_command(painter: &egui::Painter, command: &PaintCommand, images: &ImageCache) {
     match command {
         PaintCommand::Quad {
             rect_origin,
@@ -124,7 +126,11 @@ fn paint_command(painter: &egui::Painter, command: &PaintCommand) {
             for corners in polygons {
                 let points: Vec<egui::Pos2> = corners.iter().map(to_pos).collect();
                 if points.len() >= 3 {
-                    painter.add(egui::Shape::convex_polygon(points, fill, egui::Stroke::NONE));
+                    painter.add(egui::Shape::convex_polygon(
+                        points,
+                        fill,
+                        egui::Stroke::NONE,
+                    ));
                 }
             }
         }
@@ -144,6 +150,44 @@ fn paint_command(painter: &egui::Painter, command: &PaintCommand) {
                     ));
                 }
             }
+        }
+        PaintCommand::Image {
+            key,
+            rect_origin,
+            rect_size,
+            clip_origin,
+            clip_size,
+            opacity,
+        } => {
+            let Some(entry) = images.entry_by_key(*key) else {
+                return;
+            };
+            if entry.status != ImageStatus::Ready {
+                return;
+            }
+            let Some(pixels) = entry.pixels() else {
+                return;
+            };
+            let Some(texture) = texture_for(painter, *key, entry.width, entry.height, pixels)
+            else {
+                return;
+            };
+            let rect = egui::Rect::from_min_size(
+                egui::pos2(rect_origin.x, rect_origin.y),
+                egui::vec2(rect_size.x, rect_size.y),
+            );
+            let clip = egui::Rect::from_min_size(
+                egui::pos2(clip_origin.x, clip_origin.y),
+                egui::vec2(clip_size.x, clip_size.y),
+            );
+            let alpha = (opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
+            let tint = egui::Color32::from_rgba_unmultiplied(255, 255, 255, alpha);
+            painter.with_clip_rect(clip).image(
+                texture.id(),
+                rect,
+                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                tint,
+            );
         }
         PaintCommand::Text {
             at,
@@ -184,10 +228,48 @@ fn paint_command(painter: &egui::Painter, command: &PaintCommand) {
                     continue;
                 }
                 let pos = egui::pos2(at.x, at.y + row as f32 * step);
-                painter.text(pos, egui::Align2::CENTER_TOP, line, font.clone(), text_color);
+                painter.text(
+                    pos,
+                    egui::Align2::CENTER_TOP,
+                    line,
+                    font.clone(),
+                    text_color,
+                );
             }
         }
     }
+}
+
+/// Host texture of one image key.
+///
+/// Texture uploads happen only when the cache reports different bytes for a
+/// key; steady frames reuse the same `TextureHandle`. The handle lives in the
+/// context temporary data store, so it survives frames without joining the
+/// widget tree.
+fn texture_for(
+    painter: &egui::Painter,
+    key: u64,
+    width: u32,
+    height: u32,
+    pixels: &[u8],
+) -> Option<egui::TextureHandle> {
+    let context = painter.ctx();
+    let id = egui::Id::unique(("compograph-image", key));
+    let pointer = pixels.as_ptr() as usize;
+    let cached = context.data_mut(|data| data.get_temp::<(usize, egui::TextureHandle)>(id));
+    if let Some((cached_pointer, texture)) = cached
+        && cached_pointer == pointer
+    {
+        return Some(texture);
+    }
+    let image = egui::ColorImage::from_rgba_unmultiplied([width as usize, height as usize], pixels);
+    let texture = context.load_texture(
+        format!("compograph-image-{key:016x}"),
+        image,
+        egui::TextureOptions::LINEAR,
+    );
+    context.data_mut(|data| data.insert_temp(id, (pointer, texture.clone())));
+    Some(texture)
 }
 
 /// Strokes one waypointed bezier or straight segment. Bends and control

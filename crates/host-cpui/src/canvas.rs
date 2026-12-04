@@ -1,7 +1,8 @@
 use compograph_geometry::{sample_cubic_bezier, sample_quadratic_bezier};
 use compograph_render::GraphTokens;
-use compograph_render::convex_fill_pieces;
 use compograph_render::commands::{PaintCommand, PaintFill, ResolvedPlans, emit_paint};
+use compograph_render::convex_fill_pieces;
+use compograph_render::image::{ImageCache, ImageStatus};
 use compograph_render::text::{PaintedEdgeLabel, PaintedLabel};
 use compograph_render::view::plans::{
     PaintedArrow, PaintedContainer, PaintedEdge, PaintedNode, PaintedRubberBand,
@@ -18,11 +19,17 @@ use cpui::{Color, CustomOptions, Font, Frame, Rect, Response, Sizing, Stroke, Ui
 ///
 /// Call it from `App::paint` for the tag declared by [`show_graph`]; `clip`
 /// is the frame bounds (or a tighter scissor when the graph shares its area).
-pub fn paint_graph(frame: &mut Frame<'_>, clip: Rect, plans: &ResolvedPlans, tokens: &GraphTokens) {
+pub fn paint_graph(
+    frame: &mut Frame<'_>,
+    clip: Rect,
+    plans: &ResolvedPlans,
+    images: &ImageCache,
+    tokens: &GraphTokens,
+) {
     let mut commands = Vec::new();
-    emit_paint(plans, tokens, &mut commands);
+    emit_paint(plans, images, tokens, &mut commands);
     for command in &commands {
-        paint_command(frame, clip, command);
+        paint_command(frame, clip, command, images);
     }
 }
 
@@ -74,7 +81,7 @@ pub fn hex_to_color(hex: u32, opacity: f32) -> Color {
     Color::hex(rgb).alpha(opacity.clamp(0.0, 1.0))
 }
 
-fn paint_command(frame: &mut Frame<'_>, clip: Rect, command: &PaintCommand) {
+fn paint_command(frame: &mut Frame<'_>, clip: Rect, command: &PaintCommand, images: &ImageCache) {
     match command {
         PaintCommand::Quad {
             rect_origin,
@@ -138,6 +145,30 @@ fn paint_command(frame: &mut Frame<'_>, clip: Rect, command: &PaintCommand) {
                     frame.polygon(&coords, color, clip);
                 }
             }
+        }
+        PaintCommand::Image {
+            key,
+            rect_origin,
+            rect_size,
+            clip_origin,
+            clip_size,
+            opacity,
+        } => {
+            let Some(entry) = images.entry_by_key(*key) else {
+                return;
+            };
+            if entry.status != ImageStatus::Ready {
+                return;
+            }
+            let Some(pixels) = entry.pixels() else {
+                return;
+            };
+            let rect = Rect::new(rect_origin.x, rect_origin.y, rect_size.x, rect_size.y);
+            let node_clip = Rect::new(clip_origin.x, clip_origin.y, clip_size.x, clip_size.y);
+            let visible = clip.intersect(node_clip);
+            frame.with_opacity(*opacity, |frame| {
+                frame.pixels_scaled(rect, entry.width, entry.height, pixels, visible);
+            });
         }
         PaintCommand::Text {
             at,

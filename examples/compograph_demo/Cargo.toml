@@ -21,6 +21,7 @@ compograph-types.workspace = true
 # the Kit release pins, so the types unify.
 gpui-kit = { version = "0.11", default-features = false }
 gpui-component.workspace = true
+image.workspace = true
 
 [dev-dependencies]
 # The test-support feature pulls in `TestAppContext`, which the

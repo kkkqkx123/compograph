@@ -10,7 +10,7 @@
 | [feature-list.md](./feature-list.md) | **功能清单**：按 L1 数据/算法（含 petgraph 算法桥接全表）、L2 布局、L3 渲染、L3 交互、应用壳逐项列出，标注来源（`[petgraph]` 直接复用 / `[cy→移植]` 数学直译 / `[cy→模式]` 模式借鉴 / `[自研]` / `[gpui]` 平台能力）与阶段映射 |
 | [borrowing-design.md](./borrowing-design.md) | **借鉴设计说明**：从 cytoscape.js / petgraph / gpui 各借什么、借鉴程度（整段移植/数学直译/模式借鉴/架构参考/不借鉴）、23 项借鉴总表、明确不借鉴清单及原因、源文件→模块落地映射、行号核验记录 |
 | [petgraph-integration-review.md](./petgraph-integration-review.md) | **petgraph 引入方式与设计评审**：workspace 版本集中 + 各层直接依赖的事实描述、`StableGraph` 选型与算法桥的合理性评审、4 项可商榷点与改进建议 |
-| [cpui-host-painting.md](./cpui-host-painting.md) | **CPUI 宿主节点绘制链路**：内核 plan → `PaintCommand` → `cpui_render::Frame` 的三级翻译、绘制顺序与合批、`show_graph`/`paint_graph` 接入方式、宿主端有意简化（渐变降级、图片未绘制、描边离散化） |
+| [cpui-host-painting.md](./cpui-host-painting.md) | **CPUI 宿主节点绘制链路**：内核 plan → `PaintCommand` → `cpui_render::Frame` 的三级翻译、绘制顺序与合批、`show_graph`/`paint_graph` 接入方式、图片命令与 `ImageCache` 字节通路、宿主端有意简化（渐变降级、图片仅方形、描边离散化） |
 
 ## 上游参考分析（`docs/ref/`）
 
