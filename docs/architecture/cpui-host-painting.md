@@ -76,10 +76,9 @@ cpui_render::Frame（rect / rounded / polygon / stroke / text）
 | `Outline` | `frame.stroke(stroke_path(…))` | 点序列拆成 `Stroke::Line` 线段数组，`closed` 时补闭合段（173–188 行） |
 | `Curve` | `frame.stroke` | 先用内核共享采样器 `flatten_curve` 打平：三次贝塞尔 16 段、二次 12 段、无控制点则折线直连（193–211 行），与导出光栅化器视觉一致 |
 | `Triangles` | 逐多边形 `frame.polygon` | 箭头批量，颜色经 `hex_to_color` |
-| `Text` | `frame.measure` + `frame.metrics` + `frame.text` | 以锚点居中：`left = at.x - w/2`，基线按 ascent/descent 折算；`plate` 时先画白色圆角衬板（215–239 行） |
+| `Text` | `frame.measure` + `frame.metrics` + `frame.text` | 上边缘锚定、向下扩展：先 `split_label_lines` 拆行（含超长硬换行），步进 `line_height(size)`，`left = at.x - w/2`，基线 `at.y + row×步进 + ascent`；`plate` 按整块尺寸（最大行宽 + padding，总高 = 行数×步进 + padding）画白色圆角衬板 |
 
-颜色转换 `hex_to_color`（71–89 行）：接受内核的 `0xRRGGBB` 或 `0xAARRGGBB`，
-alpha 再乘命令级 `opacity`，产出 `cpui::Color`。
+颜色转换 `hex_to_color`：只接受内核 `0xRRGGBB`，再乘命令级 `opacity`，产出 `cpui::Color`（半透明一律走命令级 opacity，不再解析高字节 alpha）。
 
 ### 3. 接入 CPUI 应用循环
 
@@ -95,7 +94,7 @@ alpha 再乘命令级 `opacity`，产出 `cpui::Color`。
 
 ## 本宿主的有意简化
 
-- **渐变降级**：`fill_to_color`（241–246 行）把 `PaintFill::Gradient` 取 `start`
+- **渐变降级**：`fill_to_color` 把 `PaintFill::Gradient` 取 `start`
   端画成纯色，cpui 宿主未实现渐变填充（gpui/egui 宿主按各自能力处理）。
 - **节点图片未绘制**：`PaintedNode.image` 会随 plan 下发，但 `emit_paint` 与
   `paint_command` 都没有图片命令，cpui 宿主当前不绘制背景图。

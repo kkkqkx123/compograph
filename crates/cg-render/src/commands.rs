@@ -28,7 +28,7 @@ use crate::view::plans::{
 /// Fill of a quad or polygon, solid or linear gradient.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PaintFill {
-    /// One opaque or alpha-carrying color.
+    /// One `0xRRGGBB` color; translucency travels via the command opacity.
     Solid(u32),
     /// Two stops with an angle in degrees, matching the gradient model of
     /// [`NodeFill`].

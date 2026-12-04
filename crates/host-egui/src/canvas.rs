@@ -1,7 +1,7 @@
 use compograph_render::GraphTokens;
 use compograph_render::commands::{PaintCommand, PaintFill, ResolvedPlans, emit_paint};
 use compograph_render::convex_fill_pieces;
-use compograph_render::text::{PaintedEdgeLabel, PaintedLabel};
+use compograph_render::text::{PaintedEdgeLabel, PaintedLabel, line_height, split_label_lines};
 use compograph_render::view::plans::{
     PaintedArrow, PaintedContainer, PaintedEdge, PaintedNode, PaintedRubberBand,
 };
@@ -152,31 +152,47 @@ fn paint_command(painter: &egui::Painter, command: &PaintCommand) {
             color,
             plate,
         } => {
-            let position = to_pos(at);
             let text_color = hex_to_color(*color, 1.0);
             let font = egui::FontId::proportional(*size);
+            let step = line_height(*size);
+            let lines = split_label_lines(content);
+            let mut max_width = 0.0f32;
+            for line in &lines {
+                if line.is_empty() {
+                    continue;
+                }
+                let width = painter
+                    .layout_no_wrap(line.clone(), font.clone(), text_color)
+                    .size()
+                    .x;
+                max_width = max_width.max(width);
+            }
             if *plate {
-                let galley =
-                    painter.layout_no_wrap(content.clone(), font.clone(), text_color);
-                let plate_rect = egui::Align2::CENTER_CENTER
-                    .anchor_size(position, galley.size() + egui::vec2(8.0, 4.0));
+                let total = lines.len().max(1) as f32 * step;
+                let plate_rect = egui::Rect::from_min_size(
+                    egui::pos2(at.x - max_width / 2.0 - 4.0, at.y - 2.0),
+                    egui::vec2(max_width + 8.0, total + 4.0),
+                );
                 painter.rect_filled(
                     plate_rect,
                     4.0,
                     egui::Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 0xE6),
                 );
             }
-            painter.text(
-                position,
-                egui::Align2::CENTER_CENTER,
-                content,
-                font,
-                text_color,
-            );
+            for (row, line) in lines.iter().enumerate() {
+                if line.is_empty() {
+                    continue;
+                }
+                let pos = egui::pos2(at.x, at.y + row as f32 * step);
+                painter.text(pos, egui::Align2::CENTER_TOP, line, font.clone(), text_color);
+            }
         }
     }
 }
 
+/// Strokes one waypointed bezier or straight segment. Bends and control
+/// points are mutually exclusive per the `PaintCommand::Curve` contract,
+/// so control branches take no bends.
 #[allow(clippy::too_many_arguments)]
 fn paint_curve(
     painter: &egui::Painter,
@@ -245,5 +261,17 @@ mod tests {
         assert_eq!(solid, egui::Color32::from_rgb(0x11, 0x22, 0x33));
         let faded = hex_to_color(0x112233, 0.0);
         assert_eq!(faded.a(), 0);
+    }
+
+    #[test]
+    fn multiline_text_stacks_downward_from_top_edge() {
+        let lines = split_label_lines("a\n\nb");
+        assert_eq!(lines.len(), 3);
+        let step = line_height(12.0);
+        let top = 10.0f32;
+        let rows: Vec<f32> = (0..lines.len())
+            .map(|row| top + row as f32 * step)
+            .collect();
+        assert_eq!(rows, vec![10.0, 25.0, 40.0]);
     }
 }

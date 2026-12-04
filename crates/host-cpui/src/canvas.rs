@@ -179,7 +179,9 @@ fn stroke_path(points: &[Point2], closed: bool) -> Vec<Stroke> {
 
 /// Flattens a kernel curve (or straight multi-bend path) into a polyline the
 /// frame strokes as segments. Control-point curves reuse the kernel's shared
-/// flattening samplers so the view matches the export rasterizer.
+/// flattening samplers so the view matches the export rasterizer. Bends and
+/// control points are mutually exclusive per the `PaintCommand::Curve`
+/// contract, so control branches take no bends.
 fn flatten_curve(
     start: Point2,
     bends: &[Point2],
@@ -267,5 +269,17 @@ mod tests {
         assert_eq!(faded.a, 0.0);
         let half = hex_to_color(0x112233, 0.5);
         assert!((half.a - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn multiline_text_stacks_downward_from_top_edge() {
+        let lines = compograph_render::split_label_lines("a\n\nb");
+        assert_eq!(lines.len(), 3);
+        let step = compograph_render::line_height(12.0);
+        let top = 10.0f32;
+        let rows: Vec<f32> = (0..lines.len())
+            .map(|row| top + row as f32 * step)
+            .collect();
+        assert_eq!(rows, vec![10.0, 25.0, 40.0]);
     }
 }

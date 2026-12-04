@@ -34,9 +34,6 @@ pub const ARROW_LENGTH: f32 = 10.0;
 /// Half width of the arrowhead across the edge direction.
 pub const ARROW_HALF_WIDTH: f32 = 4.0;
 
-/// Outline of the rubber-band box-selection rectangle.
-pub const RUBBER_BAND_STROKE: u32 = 0x4a9eff;
-
 /// A node body scheduled for painting, in screen pixels.
 ///
 /// Squares keep the fast rectangle path through `origin` and `side`; every

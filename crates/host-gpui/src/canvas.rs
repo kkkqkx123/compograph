@@ -184,7 +184,9 @@ struct CurveGeometry<'a> {
     end: Point2,
 }
 
-/// Strokes one waypointed bezier or straight segment.
+/// Strokes one waypointed bezier or straight segment. Bends and control
+/// points are mutually exclusive per the `PaintCommand::Curve` contract,
+/// so control branches take no bends.
 fn paint_curve(geometry: CurveGeometry, width: f32, color: u32, opacity: f32, window: &mut Window) {
     let CurveGeometry {
         start,
