@@ -3,9 +3,8 @@
 //! [`emit_paint`] translates headless [`ResolvedPlans`] into a flat [`PaintCommand`]
 //! buffer with no UI framework types. Host adapters translate that buffer into
 //! their own primitives: the canvas element in `compograph-host-gpui`,
-//! the software rasterizer in `raster.rs`. Colors are `0xRRGGBB`
-//! or `0xAARRGGBB` hex values as elsewhere in this crate; opacity travels as
-//! its own field so adapters keep their own blending rules.
+//! the software rasterizer in `raster.rs`. Colors are `0xRRGGBB` hex values;
+//! opacity travels as its own field so adapters keep their own blending rules.
 //!
 //! Text carries anchor, size and color only: wrapping and centering use the
 //! kernel's `split_label_lines`, while font selection and glyph shaping belong
@@ -56,8 +55,9 @@ pub enum PaintCommand {
         closed: bool,
     },
     /// Bezier segment with one or two control points, or a straight stroke
-    /// when both are `None`. Waypoint bends run between start and end in
-    /// order, before the final control-point or straight segment.
+    /// when both are `None`. Bends and control points are mutually exclusive:
+    /// waypoint routes carry bends with no controls, curved edges carry one
+    /// control with no bends, self loops carry two controls with no bends.
     Curve {
         start: Point2,
         bends: Vec<Point2>,
@@ -74,6 +74,10 @@ pub enum PaintCommand {
         color: u32,
     },
     /// Filled polygon (node bodies); stroke arrives separately as `Outline`.
+    ///
+    /// Star and Vee vertices may be concave. Hosts whose fill primitive only
+    /// handles convex shapes submit each piece from
+    /// [`crate::shapes::convex_fill_pieces`] separately.
     Polygon {
         points: Vec<Point2>,
         fill: PaintFill,
@@ -144,11 +148,19 @@ pub fn emit_paint(plans: &ResolvedPlans, tokens: &GraphTokens, out: &mut Vec<Pai
         }
     }
     for edge in &plans.edges {
+        debug_assert!(
+            edge.bends.is_empty() || (edge.ctrl.is_none() && edge.loop_ctrls.is_none()),
+            "bends and bezier controls are mutually exclusive",
+        );
+        let (ctrl_a, ctrl_b) = match edge.loop_ctrls {
+            Some([first, second]) => (Some(first), Some(second)),
+            None => (edge.ctrl, None),
+        };
         out.push(PaintCommand::Curve {
             start: edge.start,
             bends: edge.bends(),
-            ctrl_a: edge.ctrl,
-            ctrl_b: edge.loop_ctrls.map(|pair| pair[0]),
+            ctrl_a,
+            ctrl_b,
             end: edge.end,
             width: edge.width.max(0.5),
             color: edge.tint,
@@ -215,7 +227,7 @@ pub fn emit_paint(plans: &ResolvedPlans, tokens: &GraphTokens, out: &mut Vec<Pai
             rect_size: Point2::new(band.size.x, band.size.y),
             fill: PaintFill::Solid(tokens.rubber_band_fill),
             radius: 0.0,
-            opacity: 1.0,
+            opacity: RUBBER_BAND_FILL_OPACITY,
         });
         let far_x = band.origin.x + band.size.x;
         let far_y = band.origin.y + band.size.y;
@@ -233,6 +245,9 @@ pub fn emit_paint(plans: &ResolvedPlans, tokens: &GraphTokens, out: &mut Vec<Pai
         });
     }
 }
+
+/// Opacity of the rubber-band fill quad; the token carries `0xRRGGBB` only.
+const RUBBER_BAND_FILL_OPACITY: f32 = 34.0 / 255.0;
 
 fn node_fill(fill: &NodeFill) -> PaintFill {
     if fill.is_solid() {
@@ -298,4 +313,77 @@ fn square_loop(origin: Point2, side: f32) -> Vec<Point2> {
         Point2::new(origin.x + side, origin.y + side),
         Point2::new(origin.x, origin.y + side),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::view::plans::PaintedRubberBand;
+    use compograph_graph::NodeIndex;
+    use compograph_types::Vec2;
+
+    use crate::arrows::ArrowKind;
+    use crate::view::PaintedEdge;
+
+    fn loop_edge() -> PaintedEdge {
+        PaintedEdge {
+            source: NodeIndex::new(0),
+            target: NodeIndex::new(0),
+            start: Point2::ZERO,
+            end: Point2::ZERO,
+            ctrl: None,
+            loop_ctrls: Some([Point2::new(1.0, 2.0), Point2::new(3.0, 4.0)]),
+            bends: Vec::new(),
+            aggregated: false,
+            tint: 0x112233,
+            width: 1.0,
+            opacity: 1.0,
+            arrow: ArrowKind::Triangle,
+            arrow_scale: 1.0,
+        }
+    }
+
+    #[test]
+    fn self_loop_emits_cubic_with_both_controls() {
+        let plans = ResolvedPlans {
+            edges: vec![loop_edge()],
+            ..ResolvedPlans::default()
+        };
+        let mut out = Vec::new();
+        emit_paint(&plans, &GraphTokens::light(), &mut out);
+        assert_eq!(out.len(), 1);
+        match &out[0] {
+            PaintCommand::Curve {
+                ctrl_a,
+                ctrl_b,
+                ..
+            } => {
+                assert_eq!(*ctrl_a, Some(Point2::new(1.0, 2.0)));
+                assert_eq!(*ctrl_b, Some(Point2::new(3.0, 4.0)));
+            }
+            other => panic!("expected curve, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn rubber_band_fill_uses_constant_opacity() {
+        let plans = ResolvedPlans {
+            rubber_band: Some(PaintedRubberBand {
+                origin: Point2::ZERO,
+                size: Vec2::new(10.0, 10.0),
+            }),
+            ..ResolvedPlans::default()
+        };
+        let mut out = Vec::new();
+        emit_paint(&plans, &GraphTokens::light(), &mut out);
+        match &out[0] {
+            PaintCommand::Quad {
+                fill, opacity, ..
+            } => {
+                assert_eq!(*fill, PaintFill::Solid(0x4a9eff));
+                assert!((*opacity - 34.0 / 255.0).abs() < 1e-6);
+            }
+            other => panic!("expected quad, got {other:?}"),
+        }
+    }
 }

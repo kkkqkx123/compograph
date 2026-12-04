@@ -246,6 +246,66 @@ fn rounded_rect_points(half: f32, arc_steps: usize) -> Vec<Point2> {
     points
 }
 
+/// Convex fill pieces for a painted node polygon.
+///
+/// Convex bodies return as one piece. Concave quads split along the inside
+/// diagonal into two triangles; longer concave bodies (the star) fan from
+/// the centroid into triangles. Hosts whose fill primitive only handles
+/// convex shapes submit each piece separately. The outline still uses the
+/// full point list; only the fill needs the split.
+pub fn convex_fill_pieces(points: &[Point2]) -> Vec<Vec<Point2>> {
+    if points.len() < 3 {
+        return Vec::new();
+    }
+    if polygon_is_convex(points) {
+        return vec![points.to_vec()];
+    }
+    if points.len() == 4 {
+        let first_mid = Point2::new(
+            (points[0].x + points[2].x) / 2.0,
+            (points[0].y + points[2].y) / 2.0,
+        );
+        let (a, b, c, d) = (points[0], points[1], points[2], points[3]);
+        if point_in_polygon(first_mid, points) {
+            return vec![vec![a, b, c], vec![a, c, d]];
+        }
+        return vec![vec![b, c, d], vec![b, d, a]];
+    }
+    let mut center = Point2::ZERO;
+    for point in points {
+        center.x += point.x;
+        center.y += point.y;
+    }
+    let count = points.len() as f32;
+    center.x /= count;
+    center.y /= count;
+    let mut pieces = Vec::with_capacity(points.len());
+    for index in 0..points.len() {
+        let next = points[(index + 1) % points.len()];
+        pieces.push(vec![center, points[index], next]);
+    }
+    pieces
+}
+
+fn polygon_is_convex(points: &[Point2]) -> bool {
+    let mut sign = 0.0f32;
+    for index in 0..points.len() {
+        let a = points[index];
+        let b = points[(index + 1) % points.len()];
+        let c = points[(index + 2) % points.len()];
+        let cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+        if cross.abs() <= f32::EPSILON {
+            continue;
+        }
+        if sign == 0.0 {
+            sign = cross;
+        } else if sign * cross < 0.0 {
+            return false;
+        }
+    }
+    true
+}
+
 fn distance_to_polygon(point: Point2, vertices: &[Point2]) -> f32 {
     if vertices.is_empty() {
         return f32::INFINITY;
@@ -380,5 +440,21 @@ mod tests {
             12.0,
             2.0
         ));
+    }
+
+    #[test]
+    fn convex_bodies_stay_single_and_concave_bodies_split() {
+        let square = node_polygon(NodeShape::Square, 24.0);
+        assert_eq!(convex_fill_pieces(&square).len(), 1);
+        let diamond = node_polygon(NodeShape::Diamond, 24.0);
+        assert_eq!(convex_fill_pieces(&diamond).len(), 1);
+        let star = node_polygon(NodeShape::Star, 24.0);
+        let star_pieces = convex_fill_pieces(&star);
+        assert_eq!(star_pieces.len(), star.len());
+        assert!(star_pieces.iter().all(|piece| piece.len() == 3));
+        let vee = node_polygon(NodeShape::Vee, 24.0);
+        let vee_pieces = convex_fill_pieces(&vee);
+        assert_eq!(vee_pieces.len(), 2);
+        assert!(vee_pieces.iter().all(|piece| piece.len() == 3));
     }
 }

@@ -6,6 +6,7 @@
 
 use compograph_graph::GraphView;
 use compograph_host_gpui::graph_view;
+use compograph_host_gpui::theme::from_kit;
 use compograph_host_gpui::update_graph;
 use compograph_interact::{
     NODE_HALF_EXTENT, apply_point_select, can_begin_drag, can_grab_node, compound_toggle_target,
@@ -39,6 +40,7 @@ impl GraphWindow {
         let hovering =
             self.hovered.is_some() && !self.rubber.is_active() && lod != DetailLevel::Minimal;
         let view = cx.entity();
+        let tokens = from_kit(gpui_component::theme::Theme::global(cx));
         div()
             .flex_1()
             .relative()
@@ -51,6 +53,7 @@ impl GraphWindow {
                 labels,
                 edge_labels,
                 rubber_band,
+                &tokens,
             ))
             .when(hovering && hover_text.is_some(), |canvas| {
                 canvas.child(

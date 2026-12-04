@@ -1290,6 +1290,7 @@ dependencies = [
  "compograph-layout",
  "compograph-render",
  "compograph-types",
+ "gpui-component",
  "gpui-kit",
 ]
 

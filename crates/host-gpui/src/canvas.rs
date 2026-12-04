@@ -25,11 +25,12 @@ use compograph_render::view::plans::{
 /// Canvas element painting edges under arrows under nodes under labels.
 ///
 /// The element owns no layout or style state: callers pass fully resolved
-/// screen pixel plans, which are first translated into paint commands and
-/// then painted. Labels are shaped through the window text system and
-/// centered on their anchor; edge labels paint above node labels so weight
-/// text stays readable on dense bundles. The closure receives owned plans so
-/// the element stays `'static`.
+/// screen pixel plans plus theme tokens, which are first translated into
+/// paint commands and then painted. Labels are shaped through the window
+/// text system and centered on their anchor; edge labels paint above node
+/// labels so weight text stays readable on dense bundles. The closure
+/// receives owned commands so the element stays `'static`.
+#[allow(clippy::too_many_arguments)]
 pub fn graph_view(
     containers: Vec<PaintedContainer>,
     nodes: Vec<PaintedNode>,
@@ -38,8 +39,9 @@ pub fn graph_view(
     labels: Vec<PaintedLabel>,
     edge_labels: Vec<PaintedEdgeLabel>,
     rubber_band: Option<PaintedRubberBand>,
+    tokens: &GraphTokens,
 ) -> impl IntoElement {
-    let mut plans = ResolvedPlans {
+    let plans = ResolvedPlans {
         containers,
         nodes,
         edges,
@@ -48,12 +50,8 @@ pub fn graph_view(
         edge_labels,
         rubber_band,
     };
-    // The command buffer paints labels after node bodies. Node labels come
-    // first so edge labels stay readable on top of them.
-    let node_labels = plans.labels.clone();
-    plans.labels = node_labels;
     let mut commands = Vec::new();
-    emit_paint(&plans, &GraphTokens::light(), &mut commands);
+    emit_paint(&plans, tokens, &mut commands);
     canvas(
         |_bounds: Bounds<Pixels>, _window: &mut Window, _cx: &mut App| {},
         move |_bounds: Bounds<Pixels>, (), window: &mut Window, cx: &mut App| {
@@ -202,7 +200,7 @@ fn paint_curve(geometry: CurveGeometry, width: f32, color: u32, opacity: f32, wi
     }
     if let (Some(a), Some(b)) = (ctrl_a, ctrl_b) {
         strokes.cubic_bezier_to(to_pixels(end), to_pixels(a), to_pixels(b));
-    } else if let Some(ctrl) = ctrl_a {
+    } else if let Some(ctrl) = ctrl_a.or(ctrl_b) {
         strokes.curve_to(to_pixels(end), to_pixels(ctrl));
     } else {
         strokes.line_to(to_pixels(end));

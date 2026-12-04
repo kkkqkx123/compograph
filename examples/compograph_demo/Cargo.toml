@@ -20,6 +20,7 @@ compograph-types.workspace = true
 # types. The compograph libraries build against the same `gpui-pre` snapshot
 # the Kit release pins, so the types unify.
 gpui-kit = { version = "0.11", default-features = false }
+gpui-component.workspace = true
 
 [dev-dependencies]
 # The test-support feature pulls in `TestAppContext`, which the

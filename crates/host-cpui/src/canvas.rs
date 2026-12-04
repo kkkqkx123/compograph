@@ -1,5 +1,6 @@
 use compograph_geometry::{sample_cubic_bezier, sample_quadratic_bezier};
 use compograph_render::GraphTokens;
+use compograph_render::convex_fill_pieces;
 use compograph_render::commands::{PaintCommand, PaintFill, ResolvedPlans, emit_paint};
 use compograph_render::text::{PaintedEdgeLabel, PaintedLabel};
 use compograph_render::view::plans::{
@@ -66,26 +67,11 @@ pub fn resolve_plans(
     }
 }
 
-/// Converts a kernel `0xRRGGBB` or `0xAARRGGBB` hex into a CPUI color,
+/// Converts a kernel `0xRRGGBB` hex into a CPUI color,
 /// applying the command-level opacity on top.
 pub fn hex_to_color(hex: u32, opacity: f32) -> Color {
-    let (r, g, b, a) = if hex > 0x00FF_FFFF {
-        (
-            ((hex >> 16) & 0xFF) as u8,
-            ((hex >> 8) & 0xFF) as u8,
-            (hex & 0xFF) as u8,
-            ((hex >> 24) & 0xFF) as u8,
-        )
-    } else {
-        (
-            ((hex >> 16) & 0xFF) as u8,
-            ((hex >> 8) & 0xFF) as u8,
-            (hex & 0xFF) as u8,
-            0xFF,
-        )
-    };
-    let alpha = (f32::from(a) / 255.0) * opacity.clamp(0.0, 1.0);
-    Color::hex(u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b)).alpha(alpha)
+    let rgb = hex & 0x00FF_FFFF;
+    Color::hex(rgb).alpha(opacity.clamp(0.0, 1.0))
 }
 
 fn paint_command(frame: &mut Frame<'_>, clip: Rect, command: &PaintCommand) {
@@ -144,9 +130,13 @@ fn paint_command(frame: &mut Frame<'_>, clip: Rect, command: &PaintCommand) {
             fill,
             opacity,
         } => {
-            let coords: Vec<(f32, f32)> = points.iter().map(|point| (point.x, point.y)).collect();
-            if coords.len() >= 3 {
-                frame.polygon(&coords, fill_to_color(fill, *opacity), clip);
+            let color = fill_to_color(fill, *opacity);
+            for piece in convex_fill_pieces(points) {
+                let coords: Vec<(f32, f32)> =
+                    piece.iter().map(|point| (point.x, point.y)).collect();
+                if coords.len() >= 3 {
+                    frame.polygon(&coords, color, clip);
+                }
             }
         }
         PaintCommand::Text {
@@ -210,8 +200,9 @@ fn flatten_curve(
     }
 }
 
-/// Draws one anchor-positioned label centered on `at`, like the other hosts:
-/// the plate (when set) is a light backdrop sized from the measured text.
+/// Draws anchor-positioned label lines extending downward from `at`, like the
+/// kernel envelope: `at` is the top edge and centered text centers on it.
+/// The plate (when set) is a light backdrop sized from the measured text.
 fn paint_text(
     frame: &mut Frame<'_>,
     clip: Rect,
@@ -221,21 +212,40 @@ fn paint_text(
     color: Color,
     plate: bool,
 ) {
+    use compograph_render::{line_height, split_label_lines};
     let font = Font::ui(size);
-    let width = frame.measure(font, content);
     let metrics = frame.metrics(font);
-    let left = at.x - width / 2.0;
-    let baseline = at.y + (metrics.ascent - metrics.descent) / 2.0;
+    let step = line_height(size);
+    let lines = split_label_lines(content);
+    let mut widths = Vec::with_capacity(lines.len());
+    let mut max_width = 0.0f32;
+    for line in &lines {
+        let width = if line.is_empty() {
+            0.0
+        } else {
+            frame.measure(font, line)
+        };
+        widths.push(width);
+        max_width = max_width.max(width);
+    }
     if plate {
+        let total = lines.len().max(1) as f32 * step;
         let plate_rect = Rect::new(
-            left - 4.0,
-            baseline - metrics.ascent - 2.0,
-            width + 8.0,
-            metrics.ascent + metrics.descent + 4.0,
+            at.x - max_width / 2.0 - 4.0,
+            at.y - 2.0,
+            max_width + 8.0,
+            total + 4.0,
         );
         frame.rounded(plate_rect, 4.0, Color::hex(0xFF_FF_FF).alpha(0.9));
     }
-    frame.text(font, (left, baseline), content, color, clip);
+    for (row, line) in lines.iter().enumerate() {
+        if line.is_empty() {
+            continue;
+        }
+        let left = at.x - widths[row] / 2.0;
+        let baseline = at.y + row as f32 * step + metrics.ascent;
+        frame.text(font, (left, baseline), line, color, clip);
+    }
 }
 
 fn fill_to_color(fill: &PaintFill, opacity: f32) -> Color {
@@ -250,12 +260,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn hex_to_color_maps_rgb_and_argb() {
+    fn hex_to_color_maps_rgb_with_command_opacity() {
         let solid = hex_to_color(0x112233, 1.0);
         assert_eq!(solid, Color::hex(0x112233));
-        let translucent = hex_to_color(0x80112233, 1.0);
-        assert_eq!(translucent.a, 0x80 as f32 / 255.0);
         let faded = hex_to_color(0x112233, 0.0);
         assert_eq!(faded.a, 0.0);
+        let half = hex_to_color(0x112233, 0.5);
+        assert!((half.a - 0.5).abs() < 1e-6);
     }
 }

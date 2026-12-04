@@ -314,7 +314,9 @@ pub struct GraphTokens {
     pub compound_border: u32,
     /// Text color of a compound container title.
     pub compound_title: u32,
-    /// Fill of the rubber-band box-selection rectangle (hex carries alpha).
+    /// Fill of the rubber-band box-selection rectangle, always `0xRRGGBB`.
+    ///
+    /// Translucency travels through the `Quad` command opacity, not the hex.
     pub rubber_band_fill: u32,
     /// Stroke of the rubber-band box-selection rectangle.
     pub rubber_band_stroke: u32,
@@ -341,7 +343,7 @@ impl GraphTokens {
             compound_fill: 0x2a3038,
             compound_border: 0x5a6375,
             compound_title: 0xd8dee9,
-            rubber_band_fill: 0x4a9eff22,
+            rubber_band_fill: 0x4a9eff,
             rubber_band_stroke: 0x99bbff,
             ..Self::default()
         }
@@ -360,7 +362,7 @@ impl Default for GraphTokens {
             compound_fill: 0xe8eef7,
             compound_border: 0x8a93a6,
             compound_title: 0x39424e,
-            rubber_band_fill: 0x4a9eff22,
+            rubber_band_fill: 0x4a9eff,
             rubber_band_stroke: 0x2255aa,
             label_size: crate::text::DEFAULT_LABEL_SIZE,
             edge_label_size: crate::text::DEFAULT_EDGE_LABEL_SIZE,

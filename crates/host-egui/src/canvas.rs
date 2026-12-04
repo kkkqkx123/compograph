@@ -1,5 +1,6 @@
 use compograph_render::GraphTokens;
 use compograph_render::commands::{PaintCommand, PaintFill, ResolvedPlans, emit_paint};
+use compograph_render::convex_fill_pieces;
 use compograph_render::text::{PaintedEdgeLabel, PaintedLabel};
 use compograph_render::view::plans::{
     PaintedArrow, PaintedContainer, PaintedEdge, PaintedNode, PaintedRubberBand,
@@ -55,25 +56,13 @@ pub fn resolve_plans(
     }
 }
 
-/// Converts a kernel `0xRRGGBB` or `0xAARRGGBB` hex into an egui color,
+/// Converts a kernel `0xRRGGBB` hex into an egui color,
 /// applying the command-level opacity on top.
 pub fn hex_to_color(hex: u32, opacity: f32) -> egui::Color32 {
-    let (r, g, b, a) = if hex > 0x00FF_FFFF {
-        (
-            ((hex >> 16) & 0xFF) as u8,
-            ((hex >> 8) & 0xFF) as u8,
-            (hex & 0xFF) as u8,
-            ((hex >> 24) & 0xFF) as u8,
-        )
-    } else {
-        (
-            ((hex >> 16) & 0xFF) as u8,
-            ((hex >> 8) & 0xFF) as u8,
-            (hex & 0xFF) as u8,
-            0xFF,
-        )
-    };
-    let alpha = ((f32::from(a) / 255.0) * opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let r = ((hex >> 16) & 0xFF) as u8;
+    let g = ((hex >> 8) & 0xFF) as u8;
+    let b = (hex & 0xFF) as u8;
+    let alpha = (opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
     egui::Color32::from_rgba_unmultiplied(r, g, b, alpha)
 }
 
@@ -144,13 +133,16 @@ fn paint_command(painter: &egui::Painter, command: &PaintCommand) {
             fill,
             opacity,
         } => {
-            let egui_points: Vec<egui::Pos2> = points.iter().map(to_pos).collect();
-            if egui_points.len() >= 3 {
-                painter.add(egui::Shape::convex_polygon(
-                    egui_points,
-                    fill_to_color(fill, *opacity),
-                    egui::Stroke::NONE,
-                ));
+            let color = fill_to_color(fill, *opacity);
+            for piece in convex_fill_pieces(points) {
+                let egui_points: Vec<egui::Pos2> = piece.iter().map(to_pos).collect();
+                if egui_points.len() >= 3 {
+                    painter.add(egui::Shape::convex_polygon(
+                        egui_points,
+                        color,
+                        egui::Stroke::NONE,
+                    ));
+                }
             }
         }
         PaintCommand::Text {
@@ -185,6 +177,7 @@ fn paint_command(painter: &egui::Painter, command: &PaintCommand) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_curve(
     painter: &egui::Painter,
     start: Point2,
@@ -247,14 +240,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn hex_to_color_maps_rgb_and_argb() {
+    fn hex_to_color_maps_rgb_with_command_opacity() {
         let solid = hex_to_color(0x112233, 1.0);
         assert_eq!(solid, egui::Color32::from_rgb(0x11, 0x22, 0x33));
-        let translucent = hex_to_color(0x80112233, 1.0);
-        assert_eq!(
-            translucent,
-            egui::Color32::from_rgba_unmultiplied(0x11, 0x22, 0x33, 0x80)
-        );
         let faded = hex_to_color(0x112233, 0.0);
         assert_eq!(faded.a(), 0);
     }
