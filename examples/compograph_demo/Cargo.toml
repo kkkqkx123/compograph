@@ -19,11 +19,11 @@ compograph-types.workspace = true
 # The published GPUI Kit release supplies the application shell and the GPUI
 # types. The compograph libraries build against the same `gpui-pre` snapshot
 # the Kit release pins, so the types unify.
-gpui-kit = { version = "0.11", default-features = false }
+gpui-kit = { version = "0.12", default-features = false }
 gpui-component.workspace = true
 image.workspace = true
 
 [dev-dependencies]
 # The test-support feature pulls in `TestAppContext`, which the
 # background write-back tests need to drive the window without a display.
-gpui-kit = { version = "0.11", default-features = false, features = ["test-support"] }
+gpui-kit = { version = "0.12", default-features = false, features = ["test-support"] }

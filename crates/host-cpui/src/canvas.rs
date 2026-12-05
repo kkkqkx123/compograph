@@ -8,7 +8,7 @@ use compograph_render::view::plans::{
     PaintedArrow, PaintedContainer, PaintedEdge, PaintedNode, PaintedRubberBand,
 };
 use compograph_types::Point2;
-use cpui::{Color, CustomOptions, Font, Frame, Rect, Response, Sizing, Stroke, Ui};
+use cpui::{Color, Font, Frame, Rect, Response, Sizing, Stroke, Ui};
 
 /// Paints one frame of resolved screen-pixel plans onto a CPUI frame.
 ///
@@ -47,7 +47,9 @@ pub fn show_graph(
     height: impl Into<Sizing>,
     revision: u64,
 ) -> Response {
-    ui.custom(tag, width, height, CustomOptions::new().revision(revision))
+    ui.custom_area(tag, width, height)
+        .revision(revision)
+        .response()
 }
 
 /// Builds the resolved-plan container for one frame from its parts. The

@@ -33,28 +33,28 @@ compograph-graph = { path = "crates/cg-graph", version = "0.1.0" }
 compograph-host-gpui = { path = "crates/host-gpui", version = "0.1.0" }
 compograph-host-egui = { path = "crates/host-egui", version = "0.1.0" }
 compograph-host-cpui = { path = "crates/host-cpui", version = "0.1.0" }
-cpui = "0.1.2"
+cpui = "0.1.3"
 compograph-interact = { path = "crates/cg-interact", version = "0.1.0" }
 compograph-layout = { path = "crates/cg-layout", version = "0.1.0" }
 compograph-render = { path = "crates/cg-render", version = "0.1.0" }
 compograph-types = { path = "crates/cg-types", version = "0.1.0" }
 
-gpui = { package = "gpui-pre", version = "=0.3.14" }
+gpui = { package = "gpui-pre", version = "=0.3.15" }
 # Decoding is an application concern: the kernel only stores RGBA bytes and
 # hosts transcode them into native textures.
 image = "0.25"
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14", features = [
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = [
     "font-kit",
     "wayland",
     "runtime_shaders",
 ] }
 
-# Registry dependency on gpui-component at the same 0.11.x release
-# compograph_demo's `gpui-kit = "0.11"` resolves to, so the gpui-pre snapshot
-# pins unify (=0.3.14). `test-support` keeps its lib compilable when a test
+# Registry dependency on gpui-component at the same 0.12.x release
+# compograph_demo's `gpui-kit = "0.12"` resolves to, so the gpui-pre snapshot
+# pins unify (=0.3.15). `test-support` keeps its lib compilable when a test
 # build unifies `gpui/test-support` into the graph (its `Observed<E>` impl is
 # gated behind the same feature).
-gpui-component = { version = "0.11.0", default-features = false, features = [
+gpui-component = { version = "0.12.0", default-features = false, features = [
     "test-support",
 ] }
 
