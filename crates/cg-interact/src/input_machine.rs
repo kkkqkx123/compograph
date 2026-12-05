@@ -38,6 +38,10 @@ pub struct InteractPolicy {
     pub zoom_base: f32,
     /// Viewport distance under which a press-release counts as a tap.
     pub tap_threshold: f32,
+    /// Whether dragged nodes snap to the model-space grid.
+    pub snap_to_grid: bool,
+    /// Grid cell size in model units; used only when `snap_to_grid` is set.
+    pub grid_size: f32,
 }
 
 impl Default for InteractPolicy {
@@ -45,7 +49,20 @@ impl Default for InteractPolicy {
         Self {
             zoom_base: 1.15,
             tap_threshold: 4.0,
+            snap_to_grid: false,
+            grid_size: 16.0,
         }
+    }
+}
+
+impl InteractPolicy {
+    /// Policy with grid snapping enabled at the given cell size.
+    pub fn with_grid(mut self, grid_size: f32) -> Self {
+        self.snap_to_grid = grid_size.is_finite() && grid_size > 0.0;
+        if self.snap_to_grid {
+            self.grid_size = grid_size;
+        }
+        self
     }
 }
 

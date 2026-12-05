@@ -18,7 +18,9 @@ pub mod label_wrap;
 pub mod lod;
 pub mod mapping;
 pub mod metrics;
+pub mod minimap;
 pub mod node_rules;
+pub mod overlay;
 pub mod palette;
 pub mod png;
 pub mod raster;
@@ -50,6 +52,8 @@ pub use image::{
 };
 pub use lod::{DetailLevel, LodParams};
 pub use metrics::{FrameMetrics, FrameSample, PlanCounts, measure_ms};
+pub use minimap::{MinimapNode, MinimapView, build_minimap, emit_minimap};
+pub use overlay::{ExecutionMark, ExecutionOverlay, HeatTier};
 pub use png::encode_png;
 pub use raster::{LabelOverlays, rasterize, rasterize_with_labels, solid_background};
 pub use retained::{
@@ -60,9 +64,10 @@ pub use shapes::{NodeShape, convex_fill_pieces, node_polygon, point_hits_shape, 
 pub use spatial::{ADAPTIVE_CELL_MULTIPLE, SpatialIndex, adaptive_cell};
 pub use style::{
     BypassStore, DEFAULT_EDGE_TINT, DEFAULT_NODE_FILL, DEFAULT_NODE_STROKE, EdgeColorMap,
-    EdgeCurve, EdgeMapper, EdgeNumberMap, EdgePredicate, EdgeStyle, EdgeStylePatch, GraphTokens,
+    EdgeCurve, EdgeMapper, EdgeNumberMap, EdgePredicate, EdgeStyle, EdgeStylePatch, ExecutionTone,
+    GraphTokens,
     HIGHLIGHT_EDGE_TINT, HOVER_NODE_FILL, MAX_RANK_SCALE, MIN_RANK_SCALE, NodeColorMap,
-    NodeDataTables, NodeFill, NodeNumberMap, NodePredicate, NodeStyle, NodeStylePatch,
+    NodeContent, NodeDataTables, NodeFill, NodeNumberMap, NodePredicate, NodeStyle, NodeStylePatch,
     SCC_GROUP_FILLS, SCC_OVERFLOW_FILL, SELECTED_NODE_FILL, StyleMapper, StyleSheet, color_map,
     linear_map, scale_for_rank, scc_fill,
 };

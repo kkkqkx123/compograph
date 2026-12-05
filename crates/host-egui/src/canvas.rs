@@ -195,6 +195,7 @@ fn paint_command(painter: &egui::Painter, command: &PaintCommand, images: &Image
             size,
             color,
             plate,
+            angle: _,
         } => {
             let text_color = hex_to_color(*color, 1.0);
             let font = egui::FontId::proportional(*size);

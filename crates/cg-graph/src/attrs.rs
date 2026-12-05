@@ -11,37 +11,62 @@ use crate::events::GraphChangeEvent;
 use crate::store::GraphStore;
 
 /// Free-form value carried by one attribute key.
+///
+/// Scalars stay first-class so style mapping and selectors can compare them
+/// cheaply. `Json` carries arbitrary structured payloads — a consumer's node
+/// config, for example — without forcing them into a flattened scalar scheme.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "json-io", derive(serde::Serialize, serde::Deserialize))]
 pub enum DataValue {
     Text(String),
     Number(f64),
     Flag(bool),
+    /// Structured value (object, array, or any nested JSON shape).
+    Json(serde_json::Value),
 }
 
 impl DataValue {
-    /// Numeric view of the value; text and flags have none.
+    /// Numeric view of the value; text, flags and structured values have none.
     pub fn as_number(&self) -> Option<f64> {
         match self {
             DataValue::Number(value) => Some(*value),
-            DataValue::Text(_) | DataValue::Flag(_) => None,
+            DataValue::Text(_) | DataValue::Flag(_) | DataValue::Json(_) => None,
         }
     }
 
-    /// Text view of the value; numbers and flags have none.
+    /// Text view of the value; numbers, flags and structured values have none.
     pub fn as_text(&self) -> Option<&str> {
         match self {
             DataValue::Text(value) => Some(value.as_str()),
-            DataValue::Number(_) | DataValue::Flag(_) => None,
+            DataValue::Number(_) | DataValue::Flag(_) | DataValue::Json(_) => None,
         }
     }
 
-    /// Flag view of the value; numbers and text have none.
+    /// Flag view of the value; numbers, text and structured values have none.
     pub fn as_flag(&self) -> Option<bool> {
         match self {
             DataValue::Flag(value) => Some(*value),
-            DataValue::Text(_) | DataValue::Number(_) => None,
+            DataValue::Text(_) | DataValue::Number(_) | DataValue::Json(_) => None,
         }
+    }
+
+    /// Structured view of the value; scalars have none.
+    pub fn as_json(&self) -> Option<&serde_json::Value> {
+        match self {
+            DataValue::Json(value) => Some(value),
+            DataValue::Text(_) | DataValue::Number(_) | DataValue::Flag(_) => None,
+        }
+    }
+
+    /// Builds a structured value from any serializable payload.
+    #[cfg(feature = "json-io")]
+    pub fn from_serializable<T: serde::Serialize>(value: &T) -> Self {
+        DataValue::Json(serde_json::to_value(value).unwrap_or(serde_json::Value::Null))
+    }
+
+    /// Builds a structured value from an owned JSON value.
+    pub fn from_json(value: serde_json::Value) -> Self {
+        DataValue::Json(value)
     }
 }
 
@@ -194,6 +219,35 @@ mod tests {
         assert_eq!(DataValue::Text("a".into()).as_number(), None);
         assert_eq!(DataValue::Number(1.0).as_text(), None);
         assert_eq!(DataValue::Number(1.0).as_flag(), None);
+    }
+
+    #[test]
+    fn json_value_carries_structured_payloads() {
+        let payload = serde_json::json!({ "kind": "LLM", "model": "gpt-x", "n": 3 });
+        let value = DataValue::from_json(payload.clone());
+        assert_eq!(value.as_json(), Some(&payload));
+        assert_eq!(value.as_number(), None);
+        assert_eq!(value.as_text(), None);
+        assert_eq!(value.as_flag(), None);
+        assert_eq!(DataValue::Number(1.0).as_json(), None);
+    }
+
+    #[cfg(feature = "json-io")]
+    #[test]
+    fn serializable_payload_round_trips_through_json_value() {
+        #[derive(serde::Serialize)]
+        struct Config {
+            model: String,
+            temperature: f64,
+        }
+        let config = Config {
+            model: "gpt-x".into(),
+            temperature: 0.5,
+        };
+        let value = DataValue::from_serializable(&config);
+        let json = value.as_json().expect("structured payload");
+        assert_eq!(json["model"], "gpt-x");
+        assert_eq!(json["temperature"], 0.5);
     }
 
     #[test]

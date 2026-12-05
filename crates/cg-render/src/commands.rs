@@ -11,9 +11,10 @@
 //! to the host adapter. The `plate` flag asks the adapter to draw the light
 //! background behind a label, sized by its own text measurement.
 
+use compograph_graph::NodeIndex;
 use compograph_types::Point2;
 
-use crate::appearance::GraphTokens;
+use crate::appearance::{GraphTokens, NodeContent};
 use crate::image::{ImageCache, ImageStatus, fit_rect, image_key, node_bounds};
 use crate::label_plan::{PaintedEdgeLabel, PaintedLabel};
 use crate::shapes::NodeShape;
@@ -110,6 +111,10 @@ pub enum PaintCommand {
         color: u32,
         /// Draw the light background plate behind the text.
         plate: bool,
+        /// Clockwise rotation in radians around the anchor. Hosts that cannot
+        /// rotate text may draw horizontally; `0.0` is the default for all
+        /// node labels and plain text.
+        angle: f32,
     },
 }
 
@@ -135,6 +140,20 @@ pub fn emit_paint(
     plans: &ResolvedPlans,
     images: &ImageCache,
     tokens: &GraphTokens,
+    out: &mut Vec<PaintCommand>,
+) {
+    emit_paint_with_content(plans, images, tokens, |_| None::<NodeContent>, out)
+}
+
+/// Like [`emit_paint`], but draws optional rich content inside each node.
+///
+/// `content_of` is queried per painted node; returning `None` keeps the plain
+/// rendering, so hosts opt into rich nodes without changing the plans.
+pub fn emit_paint_with_content(
+    plans: &ResolvedPlans,
+    images: &ImageCache,
+    tokens: &GraphTokens,
+    content_of: impl Fn(NodeIndex) -> Option<NodeContent>,
     out: &mut Vec<PaintCommand>,
 ) {
     for container in &plans.containers {
@@ -169,6 +188,7 @@ pub fn emit_paint(
                 size: 12.0,
                 color: tokens.compound_title,
                 plate: false,
+                angle: 0.0,
             });
         }
     }
@@ -240,6 +260,9 @@ pub fn emit_paint(
                 });
             }
         }
+        if let Some(content) = content_of(node.id) {
+            push_node_content(node, &content, tokens, out);
+        }
     }
     for label in &plans.labels {
         push_label_command(label, out);
@@ -268,6 +291,64 @@ pub fn emit_paint(
             color: tokens.rubber_band_stroke,
             opacity: 1.0,
             closed: true,
+        });
+    }
+}
+
+/// Emits optional rich content inside a node body.
+///
+/// Layout is centered on the node: the icon sits just above the center, the
+/// subtitle just below it, and the badge hugs the top-right corner tinted by
+/// its execution tone. Empty fields emit nothing.
+fn push_node_content(
+    node: &PaintedNode,
+    content: &NodeContent,
+    tokens: &GraphTokens,
+    out: &mut Vec<PaintCommand>,
+) {
+    if content.is_empty() {
+        return;
+    }
+    let cx = node.origin.x + node.side / 2.0;
+    let cy = node.origin.y + node.side / 2.0;
+    let icon_size = (node.side * 0.32).max(6.0);
+    let sub_size = (node.side * 0.16).max(5.0);
+    let badge_size = (node.side * 0.16).max(5.0);
+    if let Some(icon) = &content.icon {
+        out.push(PaintCommand::Text {
+            at: Point2::new(cx, cy - icon_size * 0.35),
+            content: icon.clone(),
+            size: icon_size,
+            color: tokens.node_stroke,
+            plate: false,
+            angle: 0.0,
+        });
+    }
+    if let Some(subtitle) = &content.subtitle {
+        out.push(PaintCommand::Text {
+            at: Point2::new(cx, cy + node.side * 0.22),
+            content: subtitle.clone(),
+            size: sub_size,
+            color: tokens.node_stroke,
+            plate: false,
+            angle: 0.0,
+        });
+    }
+    if let Some(badge) = &content.badge {
+        let color = content
+            .badge_tone
+            .map(|tone| tokens.status_color(tone))
+            .unwrap_or(tokens.node_stroke);
+        out.push(PaintCommand::Text {
+            at: Point2::new(
+                node.origin.x + node.side - badge_size * 0.5,
+                node.origin.y + badge_size,
+            ),
+            content: badge.clone(),
+            size: badge_size,
+            color,
+            plate: false,
+            angle: 0.0,
         });
     }
 }
@@ -318,41 +399,44 @@ fn push_label_command<'a, Label>(label: &'a Label, out: &mut Vec<PaintCommand>)
 where
     &'a Label: LabelCommandFields,
 {
-    let (origin, text, size, color, background) = label.label_fields();
+    let (origin, text, size, color, background, angle) = label.label_fields();
     out.push(PaintCommand::Text {
         at: origin,
         content: text,
         size,
         color,
         plate: background != LabelBackground::None,
+        angle,
     });
 }
 
 /// Shared field access over node and edge label plans.
 trait LabelCommandFields {
-    fn label_fields(&self) -> (Point2, String, f32, u32, LabelBackground);
+    fn label_fields(&self) -> (Point2, String, f32, u32, LabelBackground, f32);
 }
 
 impl LabelCommandFields for &'_ PaintedLabel {
-    fn label_fields(&self) -> (Point2, String, f32, u32, LabelBackground) {
+    fn label_fields(&self) -> (Point2, String, f32, u32, LabelBackground, f32) {
         (
             self.origin,
             self.text.clone(),
             self.size,
             self.color,
             self.background,
+            0.0,
         )
     }
 }
 
 impl LabelCommandFields for &'_ PaintedEdgeLabel {
-    fn label_fields(&self) -> (Point2, String, f32, u32, LabelBackground) {
+    fn label_fields(&self) -> (Point2, String, f32, u32, LabelBackground, f32) {
         (
             self.origin,
             self.text.clone(),
             self.size,
             self.color,
             self.background,
+            self.rotation,
         )
     }
 }
@@ -527,6 +611,52 @@ mod tests {
 
     fn is_image(command: &PaintCommand) -> bool {
         matches!(command, PaintCommand::Image { .. })
+    }
+
+    #[test]
+    fn rich_node_content_emits_icon_subtitle_and_tinted_badge() {
+        use crate::appearance::ExecutionTone;
+
+        let plans = ResolvedPlans {
+            nodes: vec![square_node(None)],
+            ..ResolvedPlans::default()
+        };
+        let content = NodeContent {
+            icon: Some("LLM".into()),
+            subtitle: Some("gpt-x".into()),
+            badge: Some("RUN".into()),
+            badge_tone: Some(ExecutionTone::Running),
+        };
+        let mut out = Vec::new();
+        emit_paint_with_content(
+            &plans,
+            &ImageCache::new(),
+            &GraphTokens::light(),
+            |_| Some(content.clone()),
+            &mut out,
+        );
+        let texts: Vec<&PaintCommand> = out
+            .iter()
+            .filter(|command| matches!(command, PaintCommand::Text { .. }))
+            .collect();
+        assert_eq!(texts.len(), 3, "icon, subtitle and badge");
+        if let PaintCommand::Text { content, color, .. } = texts[2] {
+            assert_eq!(content, "RUN");
+            assert_eq!(*color, GraphTokens::light().status_running);
+        } else {
+            panic!("expected text command");
+        }
+    }
+
+    #[test]
+    fn plain_emit_paint_draws_no_rich_content() {
+        let plans = ResolvedPlans {
+            nodes: vec![square_node(None)],
+            ..ResolvedPlans::default()
+        };
+        let mut out = Vec::new();
+        emit_paint(&plans, &ImageCache::new(), &GraphTokens::light(), &mut out);
+        assert!(!out.iter().any(|command| matches!(command, PaintCommand::Text { .. })));
     }
 
     #[test]

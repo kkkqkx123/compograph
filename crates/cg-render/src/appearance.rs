@@ -244,6 +244,14 @@ impl EdgeStylePatch {
         }
     }
 
+    /// Patch recoloring an edge, e.g. from an execution tone token.
+    pub fn tinted(tint: u32) -> Self {
+        Self {
+            tint: Some(tint),
+            ..Self::default()
+        }
+    }
+
     /// Patch thickening an edge, used for spanning-tree emphasis.
     pub fn widened() -> Self {
         Self {
@@ -323,6 +331,14 @@ pub struct GraphTokens {
     pub label_size: f32,
     pub edge_label_size: f32,
     pub stroke_width: f32,
+    /// Execution status palette. Execution overlays map node/edge tones onto
+    /// these tokens so a host's semantic colors flow into the canvas without
+    /// the kernel depending on any widget theme.
+    pub status_success: u32,
+    pub status_warning: u32,
+    pub status_destructive: u32,
+    pub status_running: u32,
+    pub status_info: u32,
 }
 
 impl GraphTokens {
@@ -345,8 +361,63 @@ impl GraphTokens {
             compound_title: 0xd8dee9,
             rubber_band_fill: 0x4a9eff,
             rubber_band_stroke: 0x99bbff,
+            status_success: 0x4caf78,
+            status_warning: 0xe0a53b,
+            status_destructive: 0xe05a5a,
+            status_running: 0x5aa9e0,
+            status_info: 0x7a8fa6,
             ..Self::default()
         }
+    }
+}
+
+/// Semantic tone of an execution mark, independent of any business workflow.
+///
+/// Producers project their own run signals (current node, failure, critical
+/// path, slow nodes) onto these tones; the kernel only maps a tone onto the
+/// host's status color token.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExecutionTone {
+    Success,
+    Warning,
+    Destructive,
+    Running,
+    Info,
+}
+
+impl GraphTokens {
+    /// Resolves a semantic execution tone onto the matching status color.
+    pub fn status_color(&self, tone: ExecutionTone) -> u32 {
+        match tone {
+            ExecutionTone::Success => self.status_success,
+            ExecutionTone::Warning => self.status_warning,
+            ExecutionTone::Destructive => self.status_destructive,
+            ExecutionTone::Running => self.status_running,
+            ExecutionTone::Info => self.status_info,
+        }
+    }
+}
+
+/// Optional rich content drawn inside a node body, on top of its label.
+///
+/// The kernel only plans text; icon glyph selection, fonts and wrapping stay
+/// with the host adapter. A consumer supplies content per node; nodes without
+/// content keep the plain shape-and-label rendering.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NodeContent {
+    /// Short glyph or icon string, e.g. a monogram or symbol.
+    pub icon: Option<String>,
+    /// Secondary line under the node label.
+    pub subtitle: Option<String>,
+    /// Small status badge string.
+    pub badge: Option<String>,
+    /// Tone used to color the badge; `None` keeps the label color.
+    pub badge_tone: Option<ExecutionTone>,
+}
+
+impl NodeContent {
+    pub fn is_empty(&self) -> bool {
+        self.icon.is_none() && self.subtitle.is_none() && self.badge.is_none()
     }
 }
 
@@ -367,6 +438,11 @@ impl Default for GraphTokens {
             label_size: crate::text::DEFAULT_LABEL_SIZE,
             edge_label_size: crate::text::DEFAULT_EDGE_LABEL_SIZE,
             stroke_width: 1.5,
+            status_success: 0x2e7d4f,
+            status_warning: 0xb8860b,
+            status_destructive: 0xc62828,
+            status_running: 0x1565c0,
+            status_info: 0x546e7a,
         }
     }
 }
@@ -431,6 +507,27 @@ mod tests {
         let resolved = patch.apply_to(&base);
         assert_eq!(resolved.fill.start, 0x111111);
         assert_eq!(resolved.fill.end, 0x222222);
+    }
+
+    #[test]
+    fn status_tokens_resolve_each_execution_tone() {
+        let tokens = GraphTokens::default();
+        assert_eq!(tokens.status_color(ExecutionTone::Success), tokens.status_success);
+        assert_eq!(tokens.status_color(ExecutionTone::Warning), tokens.status_warning);
+        assert_eq!(tokens.status_color(ExecutionTone::Destructive), tokens.status_destructive);
+        assert_eq!(tokens.status_color(ExecutionTone::Running), tokens.status_running);
+        assert_eq!(tokens.status_color(ExecutionTone::Info), tokens.status_info);
+        // Light and dark palettes both supply every tone.
+        let dark = GraphTokens::dark();
+        for tone in [
+            ExecutionTone::Success,
+            ExecutionTone::Warning,
+            ExecutionTone::Destructive,
+            ExecutionTone::Running,
+            ExecutionTone::Info,
+        ] {
+            assert_ne!(dark.status_color(tone), 0, "dark tone must be defined");
+        }
     }
 
     #[test]

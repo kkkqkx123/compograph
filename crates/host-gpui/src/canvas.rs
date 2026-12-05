@@ -233,7 +233,11 @@ fn paint_command(
             size,
             color,
             plate,
+            angle: _,
         } => {
+            // Text rotation is carried by the command for edge labels; this
+            // host keeps labels horizontal for readability and may apply the
+            // angle via a transformed paint in a later pass.
             if *plate {
                 paint_label_background(content, *size, *at, window, cx);
             }

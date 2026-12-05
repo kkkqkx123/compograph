@@ -178,6 +178,7 @@ fn paint_command(frame: &mut Frame<'_>, clip: Rect, command: &PaintCommand, imag
             size,
             color,
             plate,
+            angle: _,
         } => {
             paint_text(
                 frame,

@@ -14,8 +14,8 @@ pub use super::edge_select::{
     loop_hits_rect,
 };
 pub use super::hits::{
-    NODE_GRAB_TOLERANCE, NODE_HALF_EXTENT, drag_position, hover_node_shaped, normalize_drag,
-    press_hit_shaped,
+    NODE_GRAB_TOLERANCE, NODE_HALF_EXTENT, drag_position, drag_position_snapped, hover_node_shaped,
+    normalize_drag, press_hit_shaped, snap_point,
 };
 pub use super::neighborhood::{expand_neighborhood, neighborhood_edges};
 pub use super::node_select::{nodes_in_rect, nodes_in_rect_with_labels};

@@ -13,8 +13,10 @@ workspace = true
 compograph-types.workspace = true
 petgraph.workspace = true
 serde = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
+# Structured attribute values (DataValue::Json) carry arbitrary application
+# payloads such as node configs, so serde_json is a core data dependency.
+serde_json.workspace = true
 
 [features]
 default = ["json-io"]
-json-io = ["dep:serde", "dep:serde_json"]
+json-io = ["dep:serde"]

@@ -64,6 +64,37 @@ pub fn drag_position(pointer_world: Point2, grab_offset: Vec2) -> Point2 {
     )
 }
 
+/// Snaps a model-space point to the nearest grid cell.
+///
+/// A non-finite or non-positive cell size leaves the point untouched, so bad
+/// policy values never collapse coordinates onto a single line.
+pub fn snap_point(point: Point2, grid_size: f32) -> Point2 {
+    if !grid_size.is_finite() || grid_size <= 0.0 {
+        return point;
+    }
+    Point2::new(
+        (point.x / grid_size).round() * grid_size,
+        (point.y / grid_size).round() * grid_size,
+    )
+}
+
+/// Drag target honoring the policy's grid-snap setting.
+///
+/// Portless drag math stays in [`drag_position`]; hosts that want snapping
+/// call this variant, keeping snapping opt-in and domain-controlled.
+pub fn drag_position_snapped(
+    pointer_world: Point2,
+    grab_offset: Vec2,
+    policy: &crate::input_machine::InteractPolicy,
+) -> Point2 {
+    let target = drag_position(pointer_world, grab_offset);
+    if policy.snap_to_grid {
+        snap_point(target, policy.grid_size)
+    } else {
+        target
+    }
+}
+
 /// Normalized selection rectangle spanning a viewport drag.
 ///
 /// Corners arrive in any order; the result always has non-negative size.
@@ -114,6 +145,34 @@ mod tests {
     fn drag_keeps_the_grab_offset() {
         let moved = drag_position(Point2::new(10.0, 10.0), Vec2::new(2.0, 1.0));
         assert_eq!(moved, Point2::new(8.0, 9.0));
+    }
+
+    #[test]
+    fn snap_point_rounds_to_the_nearest_cell() {
+        assert_eq!(snap_point(Point2::new(23.0, -7.0), 16.0), Point2::new(16.0, 0.0));
+        assert_eq!(snap_point(Point2::new(23.0, -13.0), 16.0), Point2::new(16.0, -16.0));
+        assert_eq!(snap_point(Point2::new(24.0, 8.0), 16.0), Point2::new(32.0, 16.0));
+        // Non-finite and non-positive sizes leave the point untouched.
+        assert_eq!(snap_point(Point2::new(3.0, 5.0), 0.0), Point2::new(3.0, 5.0));
+        assert_eq!(snap_point(Point2::new(3.0, 5.0), f32::NAN), Point2::new(3.0, 5.0));
+    }
+
+    #[test]
+    fn snapping_is_opt_in_through_the_policy() {
+        use crate::input_machine::InteractPolicy;
+
+        let pointer = Point2::new(23.0, 23.0);
+        let offset = Vec2::new(1.0, 1.0);
+        let plain = InteractPolicy::default();
+        assert_eq!(
+            drag_position_snapped(pointer, offset, &plain),
+            Point2::new(22.0, 22.0)
+        );
+        let snapped = InteractPolicy::default().with_grid(16.0);
+        assert_eq!(
+            drag_position_snapped(pointer, offset, &snapped),
+            Point2::new(16.0, 16.0)
+        );
     }
 
     #[test]

@@ -17,8 +17,8 @@
 //! re-exports them so existing `style::` paths keep working.
 
 pub use crate::appearance::{
-    DEFAULT_EDGE_TINT, DEFAULT_NODE_STROKE, EdgeCurve, EdgeStyle, EdgeStylePatch, GraphTokens,
-    HIGHLIGHT_EDGE_TINT, NodeStyle, NodeStylePatch, StyleSheet,
+    DEFAULT_EDGE_TINT, DEFAULT_NODE_STROKE, EdgeCurve, EdgeStyle, EdgeStylePatch, ExecutionTone,
+    GraphTokens, HIGHLIGHT_EDGE_TINT, NodeContent, NodeStyle, NodeStylePatch, StyleSheet,
 };
 pub use crate::bypass::BypassStore;
 pub use crate::edge_rules::{EdgeMapper, EdgeNumberMap, EdgePredicate, EdgeRule};

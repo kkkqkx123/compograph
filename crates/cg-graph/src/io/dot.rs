@@ -62,6 +62,7 @@ fn dot_attr_list(attrs: &HashMap<String, DataValue>) -> Vec<(String, String)> {
                 DataValue::Text(text) => quote_dot(text),
                 DataValue::Number(number) => format!("{number}"),
                 DataValue::Flag(flag) => flag.to_string(),
+                DataValue::Json(value) => quote_dot(&value.to_string()),
             };
             (key.clone(), rendered)
         })
