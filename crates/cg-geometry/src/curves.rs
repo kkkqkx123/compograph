@@ -116,6 +116,51 @@ pub fn parallel_offsets(count: usize, step: f32) -> Vec<f32> {
         .collect()
 }
 
+/// Visible runs of a dashed polyline as straight start-end pairs.
+///
+/// The walk starts with ink: `on` units are drawn, `off` units skipped,
+/// repeating to the end of the path. Zero-length runs are dropped so the
+/// tail never emits a dot. Bad lengths fall back to one solid run so a
+/// misconfigured dash can never erase an edge.
+pub fn dash_runs(points: &[Point2], on: f32, off: f32) -> Vec<(Point2, Point2)> {
+    if points.len() < 2 {
+        return Vec::new();
+    }
+    if !on.is_finite() || !off.is_finite() || on <= 0.0 || off <= 0.0 {
+        return vec![(points[0], points[points.len() - 1])];
+    }
+    let period = on + off;
+    let mut runs = Vec::new();
+    let mut phase = 0.0f32;
+    for pair in points.windows(2) {
+        let (mut cursor, end) = (pair[0], pair[1]);
+        let dx = end.x - cursor.x;
+        let dy = end.y - cursor.y;
+        let length = dx.hypot(dy);
+        if length <= 0.0 {
+            continue;
+        }
+        let (ux, uy) = (dx / length, dy / length);
+        let mut remaining = length;
+        while remaining > 0.0 {
+            let in_ink = phase < on;
+            let budget = if in_ink { on - phase } else { period - phase };
+            let step = budget.min(remaining);
+            let next = Point2::new(cursor.x + ux * step, cursor.y + uy * step);
+            if in_ink && step > 0.0 {
+                runs.push((cursor, next));
+            }
+            cursor = next;
+            phase += step;
+            if phase >= period {
+                phase -= period;
+            }
+            remaining -= step;
+        }
+    }
+    runs
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,6 +172,44 @@ mod tests {
         let end = Point2::new(30.0, 10.0);
         assert_eq!(quadratic_bezier(start, ctrl, end, 0.0), start);
         assert_eq!(quadratic_bezier(start, ctrl, end, 1.0), end);
+    }
+
+    #[test]
+    fn dash_runs_alternate_ink_and_gap() {
+        let line = vec![Point2::new(0.0, 0.0), Point2::new(10.0, 0.0)];
+        let runs = dash_runs(&line, 3.0, 2.0);
+        assert_eq!(runs.len(), 2);
+        assert_eq!(runs[0], (Point2::new(0.0, 0.0), Point2::new(3.0, 0.0)));
+        assert_eq!(runs[1], (Point2::new(5.0, 0.0), Point2::new(8.0, 0.0)));
+    }
+
+    #[test]
+    fn dash_runs_cover_bends_continuously() {
+        let path = vec![
+            Point2::new(0.0, 0.0),
+            Point2::new(4.0, 0.0),
+            Point2::new(4.0, 4.0),
+        ];
+        let runs = dash_runs(&path, 3.0, 2.0);
+        assert_eq!(
+            runs,
+            vec![
+                (Point2::new(0.0, 0.0), Point2::new(3.0, 0.0)),
+                (Point2::new(4.0, 1.0), Point2::new(4.0, 4.0)),
+            ]
+        );
+    }
+
+    #[test]
+    fn bad_dash_lengths_fall_back_to_solid() {
+        let line = vec![Point2::new(0.0, 0.0), Point2::new(10.0, 0.0)];
+        for (on, off) in [(0.0, 2.0), (3.0, 0.0), (f32::NAN, 2.0), (-1.0, 2.0)] {
+            assert_eq!(
+                dash_runs(&line, on, off),
+                vec![(Point2::new(0.0, 0.0), Point2::new(10.0, 0.0))]
+            );
+        }
+        assert!(dash_runs(&[], 3.0, 2.0).is_empty());
     }
 
     #[test]

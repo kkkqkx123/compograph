@@ -4,9 +4,7 @@
 //! samplers so the export matches the canvas. This is the software fallback
 //! behind both export scopes and needs no image dependency.
 
-use compograph_geometry::{
-    BEZIER_HIT_SAMPLES, point_in_polygon, sample_cubic_bezier, sample_quadratic_bezier,
-};
+use compograph_geometry::point_in_polygon;
 use compograph_types::{Point2, Rect};
 
 use super::view::{PaintedArrow, PaintedEdge, PaintedNode};
@@ -95,12 +93,17 @@ pub fn rasterize_with_labels(
 ) -> Vec<u8> {
     let mut canvas = Image::new(width, height, background);
     for edge in edges {
-        canvas.stroke_polyline(
-            &edge_path(edge),
-            tint_to_rgb(edge.tint),
-            edge.width,
-            edge.opacity,
-        );
+        let rgb = tint_to_rgb(edge.tint);
+        match edge.dash {
+            None => canvas.stroke_polyline(&edge.flattened(), rgb, edge.width, edge.opacity),
+            Some(dash) => {
+                for (start, end) in
+                    compograph_geometry::dash_runs(&edge.flattened(), dash.on, dash.off)
+                {
+                    canvas.stroke_polyline(&[start, end], rgb, edge.width, edge.opacity);
+                }
+            }
+        }
     }
     for arrow in arrows {
         canvas.fill_polygon(&arrow.points, tint_to_rgb(arrow.tint), 1.0);
@@ -201,20 +204,6 @@ pub fn rasterize_with_labels(
         });
     }
     canvas.pixels
-}
-
-/// Flattened screen path of one painted edge.
-fn edge_path(edge: &PaintedEdge) -> Vec<Point2> {
-    if let Some([ctrl_a, ctrl_b]) = edge.loop_ctrls {
-        return sample_cubic_bezier(edge.start, ctrl_a, ctrl_b, edge.end, BEZIER_HIT_SAMPLES);
-    }
-    if !edge.bends.is_empty() {
-        return edge.polyline();
-    }
-    match edge.ctrl {
-        None => vec![edge.start, edge.end],
-        Some(mid) => sample_quadratic_bezier(edge.start, mid, edge.end, BEZIER_HIT_SAMPLES),
-    }
 }
 
 /// Gradient direction for an angle in degrees.
@@ -648,10 +637,56 @@ mod tests {
             opacity: 0.5,
             arrow: ArrowKind::Triangle,
             arrow_scale: 1.0,
+            dash: None,
         }];
         let arrows: Vec<PaintedArrow> = Vec::new();
         let pixels = rasterize(2, 1, &[], &edges, &arrows, &ImageCache::new(), [0, 0, 0]);
         assert_eq!(&pixels[0..3], &[128, 128, 128]);
+    }
+
+    #[test]
+    fn dashed_and_solid_edges_rasterize_differently() {
+        use crate::arrows::ArrowKind;
+        use crate::style::EdgeDash;
+        use crate::view::{PaintedArrow, PaintedEdge};
+
+        let shaft = |dash: Option<EdgeDash>| PaintedEdge {
+            source: NodeIndex::new(0),
+            target: NodeIndex::new(1),
+            start: Point2::new(0.0, 0.0),
+            end: Point2::new(19.0, 0.0),
+            ctrl: None,
+            loop_ctrls: None,
+            bends: Vec::new(),
+            aggregated: false,
+            tint: 0xFFFFFF,
+            width: 1.0,
+            opacity: 1.0,
+            arrow: ArrowKind::Triangle,
+            arrow_scale: 1.0,
+            dash,
+        };
+        let arrows: Vec<PaintedArrow> = Vec::new();
+        let solid = rasterize(
+            20,
+            1,
+            &[],
+            &[shaft(None)],
+            &arrows,
+            &ImageCache::new(),
+            [0, 0, 0],
+        );
+        let dashed = rasterize(
+            20,
+            1,
+            &[],
+            &[shaft(Some(EdgeDash::new(6.0, 4.0)))],
+            &arrows,
+            &ImageCache::new(),
+            [0, 0, 0],
+        );
+        assert_ne!(solid, dashed);
+        assert!(dashed.contains(&0));
     }
 
     #[test]
@@ -686,6 +721,7 @@ mod tests {
             opacity: 1.0,
             arrow: crate::arrows::ArrowKind::Triangle,
             arrow_scale: 1.0,
+            dash: None,
         }];
         let arrows: Vec<PaintedArrow> = Vec::new();
         let pixels = rasterize(

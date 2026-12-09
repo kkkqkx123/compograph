@@ -52,6 +52,7 @@ mod tests {
             opacity: 1.0,
             arrow: ArrowKind::Triangle,
             arrow_scale: 1.0,
+            dash: None,
         }
     }
 

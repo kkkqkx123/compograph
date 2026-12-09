@@ -194,6 +194,7 @@ pub(crate) fn loop_edge(
         opacity: style.opacity,
         arrow: style.arrow,
         arrow_scale: style.arrow_scale,
+        dash: style.dash,
     }
 }
 
@@ -216,6 +217,7 @@ pub(crate) fn haystack_edge(
     )
     .with_arrow(style.arrow, style.arrow_scale);
     edge.aggregated = true;
+    edge.dash = style.dash;
     edge
 }
 
@@ -242,6 +244,7 @@ pub(crate) fn manhattan_edge(
         opacity: style.opacity,
         arrow: style.arrow,
         arrow_scale: style.arrow_scale,
+        dash: style.dash,
     }
 }
 
@@ -268,6 +271,7 @@ pub(crate) fn waypoint_edge(
         opacity: style.opacity,
         arrow: style.arrow,
         arrow_scale: style.arrow_scale,
+        dash: style.dash,
     }
 }
 
@@ -312,6 +316,7 @@ pub(crate) fn curved_edge(
         opacity: style.opacity,
         arrow: style.arrow,
         arrow_scale: style.arrow_scale,
+        dash: style.dash,
     }
 }
 

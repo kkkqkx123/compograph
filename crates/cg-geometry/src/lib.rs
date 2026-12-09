@@ -11,8 +11,8 @@ pub use aggregation::{
 };
 pub use curves::{
     SELF_LOOP_HALF_WIDTH_SCALE, SELF_LOOP_HEIGHT_SCALE, SELF_LOOP_SAMPLES, bezier_control_for_edge,
-    cubic_bezier, parallel_offsets, quadratic_bezier, sample_cubic_bezier, sample_quadratic_bezier,
-    self_loop_controls, self_loop_polyline,
+    cubic_bezier, dash_runs, parallel_offsets, quadratic_bezier, sample_cubic_bezier,
+    sample_quadratic_bezier, self_loop_controls, self_loop_polyline,
 };
 pub use picking::{
     BEZIER_HIT_SAMPLES, EDGE_HIT_TOLERANCE, NODE_HIT_TOLERANCE, bezier_hit, distance_to_bezier,

@@ -65,6 +65,7 @@ pub fn blend_edge_style(from: &EdgeStyle, to: &EdgeStyle, t: f32, easing: Easing
         label_size: tween_scalar(from.label_size, to.label_size, t, easing),
         arrow: if ratio >= 1.0 { to.arrow } else { from.arrow },
         curve: if ratio >= 1.0 { to.curve } else { from.curve },
+        dash: if ratio >= 1.0 { to.dash } else { from.dash },
         label: blend_label_style(&from.label, &to.label, t, easing),
     }
 }
@@ -241,6 +242,21 @@ mod tests {
         assert_eq!(end.width, 4.0);
         assert_eq!(end.arrow, to.arrow);
         assert_eq!(end.curve, EdgeCurve::Bezier);
+    }
+
+    #[test]
+    fn edge_blend_switches_dash_only_at_the_end() {
+        use crate::style::EdgeDash;
+
+        let from = EdgeStyle::default();
+        let to = EdgeStyle {
+            dash: Some(EdgeDash::new(6.0, 4.0)),
+            ..EdgeStyle::default()
+        };
+        let mid = blend_edge_style(&from, &to, 0.5, Easing::Linear);
+        assert_eq!(mid.dash, None);
+        let end = blend_edge_style(&from, &to, 1.0, Easing::Linear);
+        assert_eq!(end.dash, to.dash);
     }
 
     #[test]

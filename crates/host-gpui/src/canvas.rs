@@ -13,6 +13,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use compograph_graph::NodeIndex;
 use compograph_types::Point2;
 use gpui::{
     App, Background, Bounds, Corners, Font, Hsla, IntoElement, Pixels, RenderImage, Rgba,
@@ -21,8 +22,12 @@ use gpui::{
 };
 
 use compograph_render::GraphTokens;
-use compograph_render::commands::{PaintCommand, PaintFill, ResolvedPlans, emit_paint};
+use compograph_render::NodeContent;
+use compograph_render::commands::{
+    PaintCommand, PaintFill, ResolvedPlans, emit_paint_with_content,
+};
 use compograph_render::image::{ImageCache, ImageStatus};
+use compograph_render::minimap::MinimapView;
 use compograph_render::text::{PaintedEdgeLabel, PaintedLabel};
 use compograph_render::view::plans::{
     PaintedArrow, PaintedContainer, PaintedEdge, PaintedNode, PaintedRubberBand,
@@ -37,6 +42,9 @@ use compograph_render::view::plans::{
 /// paint above node labels so weight text stays readable on dense bundles.
 /// The closure receives owned commands and native textures so the element
 /// stays `'static`.
+///
+/// `content_of` supplies optional rich content per node; returning none
+/// keeps the plain shape-and-label rendering.
 #[allow(clippy::too_many_arguments)]
 pub fn graph_view(
     containers: Vec<PaintedContainer>,
@@ -48,6 +56,8 @@ pub fn graph_view(
     rubber_band: Option<PaintedRubberBand>,
     images: &ImageCache,
     tokens: &GraphTokens,
+    content_of: impl Fn(NodeIndex) -> Option<NodeContent>,
+    minimap: Option<MinimapView>,
 ) -> impl IntoElement {
     let plans = ResolvedPlans {
         containers,
@@ -57,9 +67,10 @@ pub fn graph_view(
         labels,
         edge_labels,
         rubber_band,
+        minimap,
     };
     let mut commands = Vec::new();
-    emit_paint(&plans, images, tokens, &mut commands);
+    emit_paint_with_content(&plans, images, tokens, content_of, &mut commands);
     let textures = native_images(&commands, images);
     canvas(
         |_bounds: Bounds<Pixels>, _window: &mut Window, _cx: &mut App| {},

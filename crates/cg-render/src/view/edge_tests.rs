@@ -162,6 +162,7 @@ fn painted_edge_hit_covers_straight_curved_and_loop() {
         opacity: 1.0,
         arrow: ArrowKind::Triangle,
         arrow_scale: 1.0,
+        dash: None,
     };
     let rect = Rect::new(Point2::new(4.0, -1.0), Vec2::new(2.0, 2.0));
     assert!(painted_edge_hits(&straight, rect));

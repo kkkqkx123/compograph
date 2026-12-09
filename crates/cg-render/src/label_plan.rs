@@ -283,6 +283,7 @@ mod tests {
             opacity: 1.0,
             arrow: ArrowKind::Triangle,
             arrow_scale: 1.0,
+            dash: None,
         };
         let hidden = paint_edge_labels_for(
             std::slice::from_ref(&edge),
@@ -352,6 +353,7 @@ mod tests {
                 opacity: 1.0,
                 arrow: ArrowKind::Triangle,
                 arrow_scale: 1.0,
+                dash: None,
             }
         }
         let horizontal = edge(Point2::new(0.0, 0.0), Point2::new(100.0, 0.0));

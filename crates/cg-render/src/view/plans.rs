@@ -6,6 +6,7 @@
 //! producers and painters depend only on types without pulling in a UI framework.
 
 use compograph_geometry::OrthoDirection;
+use compograph_geometry::{BEZIER_HIT_SAMPLES, sample_cubic_bezier, sample_quadratic_bezier};
 use compograph_graph::NodeIndex;
 use compograph_types::{Point2, Vec2};
 
@@ -13,7 +14,7 @@ use crate::arrows::ArrowKind;
 use crate::image::NodeImage;
 use crate::lod::DetailLevel;
 use crate::shapes::NodeShape;
-use crate::style::NodeFill;
+use crate::style::{EdgeDash, NodeFill};
 
 /// Side length, in logical pixels, of the placeholder node rectangle.
 pub const NODE_SIDE: f32 = 24.0;
@@ -84,6 +85,8 @@ pub struct PaintedEdge {
     pub opacity: f32,
     pub arrow: ArrowKind,
     pub arrow_scale: f32,
+    /// Dash pattern of the shaft; none draws a solid line.
+    pub dash: Option<EdgeDash>,
 }
 
 impl PaintedEdge {
@@ -110,6 +113,7 @@ impl PaintedEdge {
             opacity,
             arrow: ArrowKind::Triangle,
             arrow_scale: 1.0,
+            dash: None,
         }
     }
 
@@ -131,6 +135,24 @@ impl PaintedEdge {
         line.extend_from_slice(&self.bends);
         line.push(self.end);
         line
+    }
+
+    /// Flattened screen path of the edge for stroking and dashing.
+    ///
+    /// Loop edges sample their cubic controls, bent edges read their
+    /// polyline, curved edges sample the quadratic, and straight edges
+    /// return their endpoints; every branch includes both endpoints.
+    pub fn flattened(&self) -> Vec<Point2> {
+        if let Some([ctrl_a, ctrl_b]) = self.loop_ctrls {
+            return sample_cubic_bezier(self.start, ctrl_a, ctrl_b, self.end, BEZIER_HIT_SAMPLES);
+        }
+        if !self.bends.is_empty() {
+            return self.polyline();
+        }
+        match self.ctrl {
+            None => vec![self.start, self.end],
+            Some(mid) => sample_quadratic_bezier(self.start, mid, self.end, BEZIER_HIT_SAMPLES),
+        }
     }
 }
 

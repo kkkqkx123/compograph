@@ -71,7 +71,26 @@ pub struct EdgeStyle {
     pub label_size: f32,
     pub arrow: ArrowKind,
     pub curve: EdgeCurve,
+    /// Dash pattern in screen pixels; none draws a solid line.
+    pub dash: Option<EdgeDash>,
     pub label: LabelStyle,
+}
+
+/// Dash pattern of an edge shaft: ink length followed by gap length.
+///
+/// Both lengths are screen pixels; arrowheads always stay solid so the
+/// direction keeps reading at any dash density.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EdgeDash {
+    pub on: f32,
+    pub off: f32,
+}
+
+impl EdgeDash {
+    /// Dash with `on` ink units and `off` gap units.
+    pub fn new(on: f32, off: f32) -> Self {
+        Self { on, off }
+    }
 }
 
 impl Default for EdgeStyle {
@@ -84,6 +103,7 @@ impl Default for EdgeStyle {
             label_size: 11.0,
             arrow: ArrowKind::Triangle,
             curve: EdgeCurve::Auto,
+            dash: None,
             label: LabelStyle::default(),
         }
     }
@@ -219,6 +239,7 @@ pub struct EdgeStylePatch {
     pub label_size: Option<f32>,
     pub arrow: Option<ArrowKind>,
     pub curve: Option<EdgeCurve>,
+    pub dash: Option<Option<EdgeDash>>,
     pub label: Option<LabelStyle>,
 }
 
@@ -232,6 +253,7 @@ impl EdgeStylePatch {
             && self.label_size.is_none()
             && self.arrow.is_none()
             && self.curve.is_none()
+            && self.dash.is_none()
             && self.label.is_none()
     }
 
@@ -276,6 +298,22 @@ impl EdgeStylePatch {
         }
     }
 
+    /// Patch dashing an edge shaft with `on` ink and `off` gap units.
+    pub fn dashed(on: f32, off: f32) -> Self {
+        Self {
+            dash: Some(Some(EdgeDash::new(on, off))),
+            ..Self::default()
+        }
+    }
+
+    /// Patch restoring the solid shaft.
+    pub fn solid() -> Self {
+        Self {
+            dash: Some(None),
+            ..Self::default()
+        }
+    }
+
     /// Patch replacing the label appearance.
     pub fn with_label(label: LabelStyle) -> Self {
         Self {
@@ -293,6 +331,7 @@ impl EdgeStylePatch {
             label_size: self.label_size.unwrap_or(base.label_size),
             arrow: self.arrow.unwrap_or(base.arrow),
             curve: self.curve.unwrap_or(base.curve),
+            dash: self.dash.unwrap_or(base.dash),
             label: self.label.unwrap_or(base.label),
         }
     }
@@ -598,5 +637,17 @@ mod tests {
         assert_eq!(EdgeStyle::default().curve, EdgeCurve::Auto);
         let labeled = EdgeStylePatch::with_label(styled).apply_to(&EdgeStyle::default());
         assert_eq!(labeled.label.background_color, 0xABCDEF);
+    }
+
+    #[test]
+    fn dash_patches_apply_and_clear() {
+        let dashed = EdgeStylePatch::dashed(6.0, 4.0);
+        assert!(!dashed.is_empty());
+        let applied = dashed.apply_to(&EdgeStyle::default());
+        assert_eq!(applied.dash, Some(EdgeDash::new(6.0, 4.0)));
+        let cleared = EdgeStylePatch::solid().apply_to(&applied);
+        assert_eq!(cleared.dash, None);
+        let untouched = EdgeStylePatch::default().apply_to(&EdgeStyle::default());
+        assert_eq!(untouched.dash, None);
     }
 }

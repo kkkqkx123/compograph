@@ -428,6 +428,7 @@ mod tests {
             opacity: 1.0,
             arrow: crate::arrows::ArrowKind::Triangle,
             arrow_scale: 1.0,
+            dash: None,
         }
     }
 

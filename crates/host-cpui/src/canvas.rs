@@ -1,8 +1,13 @@
 use compograph_geometry::{sample_cubic_bezier, sample_quadratic_bezier};
+use compograph_graph::NodeIndex;
 use compograph_render::GraphTokens;
-use compograph_render::commands::{PaintCommand, PaintFill, ResolvedPlans, emit_paint};
+use compograph_render::NodeContent;
+use compograph_render::commands::{
+    PaintCommand, PaintFill, ResolvedPlans, emit_paint_with_content,
+};
 use compograph_render::convex_fill_pieces;
 use compograph_render::image::{ImageCache, ImageStatus};
+use compograph_render::minimap::MinimapView;
 use compograph_render::text::{PaintedEdgeLabel, PaintedLabel};
 use compograph_render::view::plans::{
     PaintedArrow, PaintedContainer, PaintedEdge, PaintedNode, PaintedRubberBand,
@@ -17,6 +22,9 @@ use cpui::{Color, Font, Frame, Rect, Response, Sizing, Stroke, Ui};
 /// `cpui_render::Frame` calls. Paint order follows the command buffer:
 /// containers, edges, arrowheads, nodes, labels, rubber band.
 ///
+/// `content_of` supplies optional rich content per node; returning none
+/// keeps the plain shape-and-label rendering.
+///
 /// Call it from `App::paint` for the tag declared by [`show_graph`]; `clip`
 /// is the frame bounds (or a tighter scissor when the graph shares its area).
 pub fn paint_graph(
@@ -25,9 +33,10 @@ pub fn paint_graph(
     plans: &ResolvedPlans,
     images: &ImageCache,
     tokens: &GraphTokens,
+    content_of: impl Fn(NodeIndex) -> Option<NodeContent>,
 ) {
     let mut commands = Vec::new();
-    emit_paint(plans, images, tokens, &mut commands);
+    emit_paint_with_content(plans, images, tokens, content_of, &mut commands);
     for command in &commands {
         paint_command(frame, clip, command, images);
     }
@@ -64,6 +73,7 @@ pub fn resolve_plans(
     labels: Vec<PaintedLabel>,
     edge_labels: Vec<PaintedEdgeLabel>,
     rubber_band: Option<PaintedRubberBand>,
+    minimap: Option<MinimapView>,
 ) -> ResolvedPlans {
     ResolvedPlans {
         containers,
@@ -73,6 +83,7 @@ pub fn resolve_plans(
         labels,
         edge_labels,
         rubber_band,
+        minimap,
     }
 }
 

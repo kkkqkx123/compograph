@@ -64,7 +64,8 @@ pub use shapes::{NodeShape, convex_fill_pieces, node_polygon, point_hits_shape, 
 pub use spatial::{ADAPTIVE_CELL_MULTIPLE, SpatialIndex, adaptive_cell};
 pub use style::{
     BypassStore, DEFAULT_EDGE_TINT, DEFAULT_NODE_FILL, DEFAULT_NODE_STROKE, EdgeColorMap,
-    EdgeCurve, EdgeMapper, EdgeNumberMap, EdgePredicate, EdgeStyle, EdgeStylePatch, ExecutionTone,
+    EdgeCurve, EdgeDash, EdgeMapper, EdgeNumberMap, EdgePredicate, EdgeStyle, EdgeStylePatch,
+    ExecutionTone,
     GraphTokens,
     HIGHLIGHT_EDGE_TINT, HOVER_NODE_FILL, MAX_RANK_SCALE, MIN_RANK_SCALE, NodeColorMap,
     NodeContent, NodeDataTables, NodeFill, NodeNumberMap, NodePredicate, NodeStyle, NodeStylePatch,

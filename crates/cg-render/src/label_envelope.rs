@@ -207,6 +207,7 @@ mod tests {
                 opacity: 1.0,
                 arrow: ArrowKind::Triangle,
                 arrow_scale: 1.0,
+                dash: None,
             }
         }
         let straight = edge(Point2::new(0.0, 0.0), Point2::new(100.0, 0.0), None);

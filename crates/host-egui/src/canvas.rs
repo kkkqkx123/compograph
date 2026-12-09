@@ -1,7 +1,12 @@
+use compograph_graph::NodeIndex;
 use compograph_render::GraphTokens;
-use compograph_render::commands::{PaintCommand, PaintFill, ResolvedPlans, emit_paint};
+use compograph_render::NodeContent;
+use compograph_render::commands::{
+    PaintCommand, PaintFill, ResolvedPlans, emit_paint_with_content,
+};
 use compograph_render::convex_fill_pieces;
 use compograph_render::image::{ImageCache, ImageStatus};
+use compograph_render::minimap::MinimapView;
 use compograph_render::text::{PaintedEdgeLabel, PaintedLabel, line_height, split_label_lines};
 use compograph_render::view::plans::{
     PaintedArrow, PaintedContainer, PaintedEdge, PaintedNode, PaintedRubberBand,
@@ -14,14 +19,18 @@ use compograph_types::Point2;
 /// [`PaintCommand`]s; this module translates each command onto egui shapes.
 /// Paint order follows the command buffer: containers, edges, arrowheads,
 /// nodes, labels, rubber band.
+///
+/// `content_of` supplies optional rich content per node; returning none
+/// keeps the plain shape-and-label rendering.
 pub fn paint_graph(
     painter: &egui::Painter,
     plans: &ResolvedPlans,
     images: &ImageCache,
     tokens: &GraphTokens,
+    content_of: impl Fn(NodeIndex) -> Option<NodeContent>,
 ) {
     let mut commands = Vec::new();
-    emit_paint(plans, images, tokens, &mut commands);
+    emit_paint_with_content(plans, images, tokens, content_of, &mut commands);
     for command in &commands {
         paint_command(painter, command, images);
     }
@@ -29,9 +38,14 @@ pub fn paint_graph(
 
 /// Convenience wrapper for the common case: builds tokens from the UI and
 /// paints the given plans inside an egui `Ui`.
-pub fn show_graph(ui: &mut egui::Ui, plans: &ResolvedPlans, images: &ImageCache) {
+pub fn show_graph(
+    ui: &mut egui::Ui,
+    plans: &ResolvedPlans,
+    images: &ImageCache,
+    content_of: impl Fn(NodeIndex) -> Option<NodeContent>,
+) {
     let tokens = crate::theme::from_ctx(ui.ctx());
-    paint_graph(ui.painter(), plans, images, &tokens);
+    paint_graph(ui.painter(), plans, images, &tokens, content_of);
 }
 
 /// Builds the resolved-plan container for one frame from its parts. The
@@ -46,6 +60,7 @@ pub fn resolve_plans(
     labels: Vec<PaintedLabel>,
     edge_labels: Vec<PaintedEdgeLabel>,
     rubber_band: Option<PaintedRubberBand>,
+    minimap: Option<MinimapView>,
 ) -> ResolvedPlans {
     ResolvedPlans {
         containers,
@@ -55,6 +70,7 @@ pub fn resolve_plans(
         labels,
         edge_labels,
         rubber_band,
+        minimap,
     }
 }
 

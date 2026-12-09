@@ -17,6 +17,7 @@ use compograph_types::Point2;
 use crate::appearance::{GraphTokens, NodeContent};
 use crate::image::{ImageCache, ImageStatus, fit_rect, image_key, node_bounds};
 use crate::label_plan::{PaintedEdgeLabel, PaintedLabel};
+use crate::minimap::{MinimapView, emit_minimap};
 use crate::shapes::NodeShape;
 use crate::style::NodeFill;
 use crate::text::LabelBackground;
@@ -128,12 +129,15 @@ pub struct ResolvedPlans {
     pub labels: Vec<PaintedLabel>,
     pub edge_labels: Vec<PaintedEdgeLabel>,
     pub rubber_band: Option<PaintedRubberBand>,
+    /// Optional overview map painted last so it stays visible.
+    pub minimap: Option<MinimapView>,
 }
 
 /// Translates resolved plans into framework-agnostic paint commands.
 ///
 /// Draw order matches the canvas contract: containers, then edges, then
-/// arrowheads, then nodes, then labels, then the rubber band. Images are
+/// arrowheads, then nodes, then labels, then the rubber band, with the
+/// minimap overview last so it stays visible. Images are
 /// emitted only for square nodes whose decoded pixels are ready; every other
 /// case keeps the solid fill and emits nothing extra.
 pub fn emit_paint(
@@ -197,6 +201,24 @@ pub fn emit_paint_with_content(
             edge.bends.is_empty() || (edge.ctrl.is_none() && edge.loop_ctrls.is_none()),
             "bends and bezier controls are mutually exclusive",
         );
+        if let Some(dash) = edge.dash {
+            // Dashed shafts expand into solid runs here so hosts keep a
+            // single curve primitive; arrowheads still emit once per edge.
+            for (start, end) in compograph_geometry::dash_runs(&edge.flattened(), dash.on, dash.off)
+            {
+                out.push(PaintCommand::Curve {
+                    start,
+                    bends: Vec::new(),
+                    ctrl_a: None,
+                    ctrl_b: None,
+                    end,
+                    width: edge.width.max(0.5),
+                    color: edge.tint,
+                    opacity: edge.opacity,
+                });
+            }
+            continue;
+        }
         let (ctrl_a, ctrl_b) = match edge.loop_ctrls {
             Some([first, second]) => (Some(first), Some(second)),
             None => (edge.ctrl, None),
@@ -292,6 +314,9 @@ pub fn emit_paint_with_content(
             opacity: 1.0,
             closed: true,
         });
+    }
+    if let Some(minimap) = &plans.minimap {
+        emit_minimap(minimap, tokens, out);
     }
 }
 
@@ -476,6 +501,7 @@ mod tests {
             opacity: 1.0,
             arrow: ArrowKind::Triangle,
             arrow_scale: 1.0,
+            dash: None,
         }
     }
 
@@ -677,5 +703,78 @@ mod tests {
             }
             other => panic!("expected quad, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn dashed_edge_expands_into_solid_runs() {
+        let mut edge = loop_edge();
+        edge.start = Point2::new(0.0, 0.0);
+        edge.end = Point2::new(20.0, 0.0);
+        edge.loop_ctrls = None;
+        edge.dash = Some(crate::style::EdgeDash::new(6.0, 4.0));
+        let plans = ResolvedPlans {
+            edges: vec![edge],
+            ..ResolvedPlans::default()
+        };
+        let mut out = Vec::new();
+        emit_paint(&plans, &ImageCache::new(), &GraphTokens::light(), &mut out);
+        assert_eq!(out.len(), 2);
+        for command in &out {
+            match command {
+                PaintCommand::Curve {
+                    bends,
+                    ctrl_a,
+                    ctrl_b,
+                    ..
+                } => {
+                    assert!(bends.is_empty());
+                    assert_eq!(*ctrl_a, None);
+                    assert_eq!(*ctrl_b, None);
+                }
+                other => panic!("expected curve, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn dashed_edge_keeps_a_single_arrowhead() {
+        let mut edge = loop_edge();
+        edge.start = Point2::new(0.0, 0.0);
+        edge.end = Point2::new(20.0, 0.0);
+        edge.loop_ctrls = None;
+        edge.dash = Some(crate::style::EdgeDash::new(6.0, 4.0));
+        let arrows = crate::view::paint_arrows_for_level(
+            std::slice::from_ref(&edge),
+            crate::lod::DetailLevel::Full,
+        );
+        assert_eq!(arrows.len(), 1);
+    }
+
+    #[test]
+    fn minimap_appends_background_and_frame_last() {
+        use crate::minimap::build_minimap;
+        use compograph_graph::Positions;
+        use compograph_types::{Rect, Vec2};
+
+        let mut positions = Positions::new();
+        positions.insert(NodeIndex::new(0), Point2::new(0.0, 0.0));
+        let camera = crate::camera::Camera::new(Point2::ZERO, 1.0);
+        let panel = Rect::new(Point2::new(600.0, 10.0), Vec2::new(120.0, 90.0));
+        let view = build_minimap(
+            &positions,
+            &camera,
+            Vec2::new(800.0, 600.0),
+            panel,
+            24.0,
+            4.0,
+        );
+        let plans = ResolvedPlans {
+            minimap: Some(view),
+            ..ResolvedPlans::default()
+        };
+        let mut out = Vec::new();
+        emit_paint(&plans, &ImageCache::new(), &GraphTokens::light(), &mut out);
+        assert!(out.len() >= 2);
+        assert!(matches!(out.last(), Some(PaintCommand::Outline { .. })));
     }
 }

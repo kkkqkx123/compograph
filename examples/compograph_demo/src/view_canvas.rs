@@ -55,6 +55,8 @@ impl GraphWindow {
                 rubber_band,
                 &self.images,
                 &tokens,
+                |_| None,
+                None,
             ))
             .when(hovering && hover_text.is_some(), |canvas| {
                 canvas.child(
