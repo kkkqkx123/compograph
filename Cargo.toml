@@ -53,9 +53,13 @@ gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features =
 # compograph_demo's `gpui-kit = "0.12"` resolves to, so the gpui-pre snapshot
 # pins unify (=0.3.15). `test-support` keeps its lib compilable when a test
 # build unifies `gpui/test-support` into the graph (its `Observed<E>` impl is
-# gated behind the same feature).
+# gated behind the same feature). `gpui-pre` selects the rendering backend:
+# without it `gpui-kit-assets` builds with its optional `gpui` dependency
+# disabled and fails, and that failure only shows when the building unit set
+# does not enable the backend elsewhere.
 gpui-component = { version = "0.12.0", default-features = false, features = [
     "test-support",
+    "gpui-pre",
 ] }
 
 petgraph = "0.8"
